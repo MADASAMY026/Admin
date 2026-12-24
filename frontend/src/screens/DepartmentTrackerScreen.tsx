@@ -15,7 +15,6 @@ import {
   ClipboardList,
   Menu,
   Plus,
-  RotateCcw,
 } from 'lucide-react-native';
 import {
   ToastOptions,
@@ -29,7 +28,6 @@ import {
 import {
   createDefaultTrackerState,
   loadTrackerState,
-  resetTrackerStorage,
   saveTrackerState,
 } from '../services/storage';
 import { formatFullTime, genId } from '../utils/formatters';
@@ -39,7 +37,6 @@ import { SelectModal, SelectOption } from '../components/SelectModal';
 import { ToastBanner } from '../components/ToastBanner';
 import {
   AddTaskModal,
-  ResetConfirmModal,
   SectionTasksModal,
 } from '../components/TrackerModals';
 
@@ -62,7 +59,6 @@ export const DepartmentTrackerScreen: React.FC<
     secId: string | null;
     forceCustom: boolean;
   }>({ open: false, secId: null, forceCustom: false });
-  const [resetModalOpen, setResetModalOpen] = useState(false);
   const [completedFilterOpen, setCompletedFilterOpen] = useState(false);
   const [statusPickerTarget, setStatusPickerTarget] = useState<{
     secId: string;
@@ -425,18 +421,6 @@ export const DepartmentTrackerScreen: React.FC<
     [updateAndSave, showToast, openSectionId],
   );
 
-  const handleConfirmReset = useCallback(async () => {
-    const fresh = await resetTrackerStorage(config);
-    setState(fresh);
-    setResetModalOpen(false);
-    setOpenSectionId(null);
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-    showToast('Tracker reset to default tasks', {
-      dotColor: '#2563eb',
-      duration: 2800,
-    });
-  }, [config, showToast]);
-
   const activeModalSection = useMemo(
     () => config.sections.find((s) => s.id === openSectionId) || null,
     [config.sections, openSectionId],
@@ -502,88 +486,28 @@ export const DepartmentTrackerScreen: React.FC<
         <View className="w-full max-w-[960px] mx-auto px-4 sm:px-6 pt-4 sm:pt-5 gap-4">
           {/* 1. HEADER CARD */}
           <View className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm gap-4">
-            {isMobile ? (
-              <View className="gap-3">
-                <View className="flex-row items-center justify-between">
-                  {onOpenPortalDrawer ? (
-                    <Pressable
-                      onPress={onOpenPortalDrawer}
-                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100"
-                      accessibilityLabel="Open portal switcher"
-                    >
-                      <Menu size={19} color="#0f172a" />
-                    </Pressable>
-                  ) : (
-                    <View />
-                  )}
-
-                  <Pressable
-                    onPress={() => setResetModalOpen(true)}
-                    className="px-3 h-10 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-1.5 active:bg-slate-100"
-                  >
-                    <RotateCcw size={14} color="#475569" />
-                    <Text className="text-xs font-bold text-slate-700">
-                      Reset
-                    </Text>
-                  </Pressable>
-                </View>
-
-                <View className="flex-row items-center gap-3">
-                  <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
-                    <SectionIcon name={config.icon} size={22} color="#2563eb" />
-                  </View>
-                  <View className="flex-1 min-w-0">
-                    <Text className="text-[19px] font-extrabold text-slate-900 tracking-tight">
-                      {config.name}
-                    </Text>
-                    <Text className="text-[12.5px] text-slate-500 mt-0.5 leading-4">
-                      {config.subtitle}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            ) : (
-              <View className="flex-row items-start justify-between gap-3">
-                <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                  {!isDesktop && onOpenPortalDrawer ? (
-                    <Pressable
-                      onPress={onOpenPortalDrawer}
-                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
-                      accessibilityLabel="Open portal switcher"
-                    >
-                      <Menu size={19} color="#0f172a" />
-                    </Pressable>
-                  ) : null}
-
-                  <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
-                    <SectionIcon name={config.icon} size={22} color="#2563eb" />
-                  </View>
-
-                  <View className="flex-1 min-w-0">
-                    <Text
-                      numberOfLines={2}
-                      className="text-[18px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
-                    >
-                      {config.name}
-                    </Text>
-                    <Text
-                      numberOfLines={2}
-                      className="text-[12.5px] text-slate-500 mt-0.5"
-                    >
-                      {config.subtitle}
-                    </Text>
-                  </View>
-                </View>
-
+            <View className="flex-row items-center gap-3">
+              {!isDesktop && onOpenPortalDrawer ? (
                 <Pressable
-                  onPress={() => setResetModalOpen(true)}
-                  className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-1.5 active:bg-slate-100 shrink-0"
+                  onPress={onOpenPortalDrawer}
+                  className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
+                  accessibilityLabel="Open portal switcher"
                 >
-                  <RotateCcw size={14} color="#475569" />
-                  <Text className="text-xs font-bold text-slate-700">Reset</Text>
+                  <Menu size={19} color="#0f172a" />
                 </Pressable>
+              ) : null}
+
+              <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
+                <SectionIcon name={config.icon} size={22} color="#2563eb" />
               </View>
-            )}
+
+              <Text
+                numberOfLines={2}
+                className="text-[19px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight flex-1 min-w-0"
+              >
+                {config.name}
+              </Text>
+            </View>
 
             {/* 4 KPI Counters (2x2 on mobile, 4-column on tablet/desktop) */}
             <View className="flex-row flex-wrap gap-2.5">
@@ -782,10 +706,6 @@ export const DepartmentTrackerScreen: React.FC<
                     Add Task
                   </Text>
                 </Pressable>
-
-                <Text className="text-xs font-medium text-slate-500">
-                  Tap any list name below to view &amp; manage tasks
-                </Text>
               </View>
 
               <View className="px-4 py-2.5 rounded-xl bg-slate-200/60">
@@ -840,22 +760,16 @@ export const DepartmentTrackerScreen: React.FC<
             <View className="gap-3">
               <View className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 gap-3.5 shadow-sm">
                 <View className="flex-row items-center justify-between gap-3 flex-wrap">
-                  <View className="flex-1 min-w-[200px]">
-                    <View className="flex-row items-center gap-2 flex-wrap">
-                      <Text className="text-[17px] font-extrabold text-slate-900">
-                        Completed &amp; Verified
-                      </Text>
-                      <View className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
-                        <Text className="text-[11.5px] font-bold text-emerald-700">
-                          {overallStats.bothDone}{' '}
-                          {overallStats.bothDone === 1 ? 'task' : 'tasks'}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text className="text-[12.5px] text-slate-500 mt-0.5">
-                      Tasks marked both Completed and Verified appear here in
-                      real time.
+                  <View className="flex-row items-center gap-2 flex-wrap flex-1 min-w-[200px]">
+                    <Text className="text-[17px] font-extrabold text-slate-900">
+                      Completed &amp; Verified
                     </Text>
+                    <View className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
+                      <Text className="text-[11.5px] font-bold text-emerald-700">
+                        {overallStats.bothDone}{' '}
+                        {overallStats.bothDone === 1 ? 'task' : 'tasks'}
+                      </Text>
+                    </View>
                   </View>
 
                   <Pressable
@@ -902,13 +816,9 @@ export const DepartmentTrackerScreen: React.FC<
               </View>
 
               {overallStats.bothDone === 0 ? (
-                <View className="bg-white rounded-2xl border border-slate-200 p-7 items-center">
-                  <Text className="text-base font-bold text-slate-900 mb-1 text-center">
+                <View className="bg-white rounded-2xl border border-slate-200 p-7 items-center gap-4">
+                  <Text className="text-base font-bold text-slate-900 text-center">
                     No completed &amp; verified tasks yet
-                  </Text>
-                  <Text className="text-[13px] text-slate-500 text-center mb-4 max-w-[380px]">
-                    Tap any List Name button and mark a task as both Completed
-                    and Verified to see it appear here.
                   </Text>
                   <Pressable
                     onPress={switchToActive}
@@ -1048,13 +958,6 @@ export const DepartmentTrackerScreen: React.FC<
           setAddModalConfig({ open: false, secId: null, forceCustom: false })
         }
         onSubmit={handleAddTask}
-      />
-
-      <ResetConfirmModal
-        visible={resetModalOpen}
-        config={config}
-        onCancel={() => setResetModalOpen(false)}
-        onConfirm={handleConfirmReset}
       />
 
       <SelectModal
