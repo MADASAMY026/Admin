@@ -104,26 +104,12 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
         >
           {/* Header */}
           <View className="px-5 pt-4 pb-3.5 border-b border-slate-200 flex-row items-center justify-between gap-3">
-            <View className="flex-row items-center gap-3 flex-1 min-w-0">
-              <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
-                <Text className="text-trackerBlue text-sm font-extrabold">
-                  {section.badge}
-                </Text>
-              </View>
-              <View className="flex-1 min-w-0">
-                <Text
-                  numberOfLines={2}
-                  className="text-[16px] font-extrabold text-slate-900"
-                >
-                  {section.title}
-                </Text>
-                <Text className="text-[11.5px] font-semibold text-trackerBlue mt-0.5">
-                  {config.showSectionCodeBadge
-                    ? `Section ${section.id}`
-                    : config.shortName}
-                </Text>
-              </View>
-            </View>
+            <Text
+              numberOfLines={2}
+              className="text-[17px] font-extrabold text-slate-900 flex-1 min-w-0"
+            >
+              {section.title}
+            </Text>
 
             <Pressable
               onPress={onClose}
@@ -190,17 +176,12 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
               tasks.map((task) => {
                 const isEditing = editingTaskId === task.id;
                 const bothDone = task.completed && task.verified;
-                const metaParts = [
-                  config.shortName,
-                  config.showSectionCodeBadge
-                    ? `${section.id} ${section.title}`
-                    : section.title,
-                ];
+                const timeParts: string[] = [];
                 if (task.completed && task.completedAt) {
-                  metaParts.push(`Done ${formatShortTime(task.completedAt)}`);
+                  timeParts.push(`Done ${formatShortTime(task.completedAt)}`);
                 }
                 if (task.verified && task.verifiedAt) {
-                  metaParts.push(
+                  timeParts.push(
                     `Verified ${formatShortTime(task.verifiedAt)}`,
                   );
                 }
@@ -216,7 +197,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                           value={editDraft}
                           onChangeText={setEditDraft}
                           autoFocus
-                          className="border border-trackerBlue rounded-xl px-3 py-2 text-sm text-slate-900 bg-white"
+                          className="border border-trackerBlue rounded-xl px-3 py-2 text-sm text-slate-900 bg-white outline-none"
                           onSubmitEditing={() => {
                             const trimmed = editDraft.trim();
                             if (trimmed) {
@@ -255,11 +236,6 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                         <Text className="text-[14.5px] font-bold text-slate-900 flex-1 min-w-[140px]">
                           {task.title}
                         </Text>
-                        <View className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
-                          <Text className="text-[11px] font-semibold text-slate-600">
-                            {task.tag}
-                          </Text>
-                        </View>
                         <Pressable
                           onPress={() => {
                             setEditingTaskId(task.id);
@@ -273,16 +249,18 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                         {bothDone ? (
                           <View className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200">
                             <Text className="text-[11px] font-bold text-emerald-700">
-                              Completed Page
+                              Completed
                             </Text>
                           </View>
                         ) : null}
                       </View>
                     )}
 
-                    <Text className="text-[11.5px] text-slate-500">
-                      {metaParts.join(' • ')}
-                    </Text>
+                    {timeParts.length > 0 ? (
+                      <Text className="text-[11.5px] text-slate-500">
+                        {timeParts.join(' • ')}
+                      </Text>
+                    ) : null}
 
                     <Pressable
                       onPress={() => onRemoveTask(section.id, task.id)}
@@ -494,7 +472,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const sectionOptions = useMemo<SelectOption[]>(
     () =>
       config.sections.map((s) => ({
-        label: config.showSectionCodeBadge ? `${s.id} ${s.title}` : s.title,
+        label: s.title,
         value: s.id,
       })),
     [config],
@@ -566,11 +544,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
                 className="h-11 px-3.5 rounded-xl bg-white border border-slate-200 flex-row items-center justify-between"
               >
                 <Text numberOfLines={1} className="text-sm text-slate-900 flex-1">
-                  {currentSection
-                    ? config.showSectionCodeBadge
-                      ? `${currentSection.id} ${currentSection.title}`
-                      : currentSection.title
-                    : 'Select list'}
+                  {currentSection ? currentSection.title : 'Select list'}
                 </Text>
                 <ChevronDown size={15} color="#64748b" />
               </Pressable>
@@ -710,7 +684,7 @@ export const ResetConfirmModal: React.FC<ResetConfirmModalProps> = ({
               <Text className="text-[13px] text-slate-500 mt-1.5 leading-5">
                 This restores all {config.sections.length} sections in{' '}
                 {config.name} to their {defaultCount} default tasks and clears
-                the Completed Page.
+                the Completed tab.
               </Text>
             </View>
           </View>

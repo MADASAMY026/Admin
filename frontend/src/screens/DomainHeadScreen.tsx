@@ -459,7 +459,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             >
               <View
                 className={`flex-row items-center bg-white border border-slate-200 rounded-xl px-3 h-11 ${
-                  isDesktop ? 'w-[280px]' : 'flex-1'
+                  isDesktop ? 'w-[280px]' : isMobile ? 'w-full' : 'flex-1'
                 }`}
               >
                 <Search size={16} color="#64748b" />
@@ -470,7 +470,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   }
                   placeholder="Search tasks or responsibilities..."
                   placeholderTextColor="#94a3b8"
-                  className="flex-1 ml-2 text-[13.5px] text-slate-900"
+                  className="flex-1 ml-2 text-[13.5px] text-slate-900 outline-none"
                 />
                 {state.searchQuery.length > 0 ? (
                   <Pressable

@@ -220,7 +220,7 @@ export const DepartmentTrackerScreen: React.FC<
       }));
 
       if (isNowCompleted && currentTask.verified) {
-        showToast(`Added to Completed Page · ${currentTask.title}`, {
+        showToast(`Added to Completed · ${currentTask.title}`, {
           dotColor: '#10b981',
           actionLabel: 'View Completed',
           onAction: switchToCompleted,
@@ -243,7 +243,7 @@ export const DepartmentTrackerScreen: React.FC<
           },
         });
       } else if (!isNowCompleted && prevCompleted && currentTask.verified) {
-        showToast(`Removed from Completed Page · ${currentTask.title}`, {
+        showToast(`Removed from Completed · ${currentTask.title}`, {
           dotColor: '#f59e0b',
           onUndo: () => {
             updateAndSave((prev) => ({
@@ -295,7 +295,7 @@ export const DepartmentTrackerScreen: React.FC<
       }));
 
       if (isNowVerified && currentTask.completed) {
-        showToast(`Added to Completed Page · ${currentTask.title}`, {
+        showToast(`Added to Completed · ${currentTask.title}`, {
           dotColor: '#10b981',
           actionLabel: 'View Completed',
           onAction: switchToCompleted,
@@ -318,7 +318,7 @@ export const DepartmentTrackerScreen: React.FC<
           },
         });
       } else if (!isNowVerified && prevVerified && currentTask.completed) {
-        showToast(`Removed from Completed Page · ${currentTask.title}`, {
+        showToast(`Removed from Completed · ${currentTask.title}`, {
           dotColor: '#f59e0b',
           onUndo: () => {
             updateAndSave((prev) => ({
@@ -446,7 +446,7 @@ export const DepartmentTrackerScreen: React.FC<
     () => [
       { label: 'All Sections', value: 'all' },
       ...config.sections.map((s) => ({
-        label: config.showSectionCodeBadge ? `${s.id} ${s.title}` : s.title,
+        label: s.title,
         value: s.id,
       })),
     ],
@@ -502,46 +502,88 @@ export const DepartmentTrackerScreen: React.FC<
         <View className="w-full max-w-[960px] mx-auto px-4 sm:px-6 pt-4 sm:pt-5 gap-4">
           {/* 1. HEADER CARD */}
           <View className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm gap-4">
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                {!isDesktop && onOpenPortalDrawer ? (
-                  <Pressable
-                    onPress={onOpenPortalDrawer}
-                    className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
-                    accessibilityLabel="Open portal switcher"
-                  >
-                    <Menu size={19} color="#0f172a" />
-                  </Pressable>
-                ) : null}
+            {isMobile ? (
+              <View className="gap-3">
+                <View className="flex-row items-center justify-between">
+                  {onOpenPortalDrawer ? (
+                    <Pressable
+                      onPress={onOpenPortalDrawer}
+                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100"
+                      accessibilityLabel="Open portal switcher"
+                    >
+                      <Menu size={19} color="#0f172a" />
+                    </Pressable>
+                  ) : (
+                    <View />
+                  )}
 
-                <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
-                  <SectionIcon name={config.icon} size={22} color="#2563eb" />
+                  <Pressable
+                    onPress={() => setResetModalOpen(true)}
+                    className="px-3 h-10 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-1.5 active:bg-slate-100"
+                  >
+                    <RotateCcw size={14} color="#475569" />
+                    <Text className="text-xs font-bold text-slate-700">
+                      Reset
+                    </Text>
+                  </Pressable>
                 </View>
 
-                <View className="flex-1 min-w-0">
-                  <Text
-                    numberOfLines={2}
-                    className="text-[18px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
-                  >
-                    {config.name}
-                  </Text>
-                  <Text
-                    numberOfLines={2}
-                    className="text-[12.5px] text-slate-500 mt-0.5"
-                  >
-                    {config.subtitle}
-                  </Text>
+                <View className="flex-row items-center gap-3">
+                  <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
+                    <SectionIcon name={config.icon} size={22} color="#2563eb" />
+                  </View>
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-[19px] font-extrabold text-slate-900 tracking-tight">
+                      {config.name}
+                    </Text>
+                    <Text className="text-[12.5px] text-slate-500 mt-0.5 leading-4">
+                      {config.subtitle}
+                    </Text>
+                  </View>
                 </View>
               </View>
+            ) : (
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                  {!isDesktop && onOpenPortalDrawer ? (
+                    <Pressable
+                      onPress={onOpenPortalDrawer}
+                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
+                      accessibilityLabel="Open portal switcher"
+                    >
+                      <Menu size={19} color="#0f172a" />
+                    </Pressable>
+                  ) : null}
 
-              <Pressable
-                onPress={() => setResetModalOpen(true)}
-                className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-1.5 active:bg-slate-100 shrink-0"
-              >
-                <RotateCcw size={14} color="#475569" />
-                <Text className="text-xs font-bold text-slate-700">Reset</Text>
-              </Pressable>
-            </View>
+                  <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
+                    <SectionIcon name={config.icon} size={22} color="#2563eb" />
+                  </View>
+
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      numberOfLines={2}
+                      className="text-[18px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
+                    >
+                      {config.name}
+                    </Text>
+                    <Text
+                      numberOfLines={2}
+                      className="text-[12.5px] text-slate-500 mt-0.5"
+                    >
+                      {config.subtitle}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setResetModalOpen(true)}
+                  className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-1.5 active:bg-slate-100 shrink-0"
+                >
+                  <RotateCcw size={14} color="#475569" />
+                  <Text className="text-xs font-bold text-slate-700">Reset</Text>
+                </Pressable>
+              </View>
+            )}
 
             {/* 4 KPI Counters (2x2 on mobile, 4-column on tablet/desktop) */}
             <View className="flex-row flex-wrap gap-2.5">
@@ -699,7 +741,7 @@ export const DepartmentTrackerScreen: React.FC<
                     : 'text-slate-600'
                 }`}
               >
-                Completed Page
+                Completed
               </Text>
               <View
                 className={`px-2 py-0.5 rounded-full ${
@@ -854,7 +896,7 @@ export const DepartmentTrackerScreen: React.FC<
                     }
                     placeholder="Search completed tasks..."
                     placeholderTextColor="#94a3b8"
-                    className="flex-1 h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13.5px] text-slate-900"
+                    className={`${isMobile ? 'w-full' : 'flex-1'} h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13.5px] text-slate-900 outline-none`}
                   />
                 </View>
               </View>
@@ -907,16 +949,9 @@ export const DepartmentTrackerScreen: React.FC<
                     className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 gap-3 shadow-sm"
                   >
                     <View className="flex-row items-center justify-between gap-2 flex-wrap">
-                      <View className="flex-row items-center gap-2.5 flex-1">
-                        <View className="px-2.5 py-1 rounded-lg bg-trackerBlue-soft border border-trackerBlue-border">
-                          <Text className="text-xs font-extrabold text-trackerBlue">
-                            {def.badge}
-                          </Text>
-                        </View>
-                        <Text className="text-[15px] font-bold text-slate-900 flex-1">
-                          {def.title}
-                        </Text>
-                      </View>
+                      <Text className="text-[15px] font-bold text-slate-900 flex-1">
+                        {def.title}
+                      </Text>
                       <View className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
                         <Text className="text-[11px] font-bold text-emerald-700">
                           {tasks.length} done &amp; verified
@@ -931,16 +966,9 @@ export const DepartmentTrackerScreen: React.FC<
                           className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 gap-2.5"
                         >
                           <View className="gap-1">
-                            <View className="flex-row items-center gap-2 flex-wrap">
-                              <Text className="text-[14.5px] font-bold text-slate-900">
-                                {task.title}
-                              </Text>
-                              <View className="px-2 py-0.5 rounded-md bg-white border border-slate-200">
-                                <Text className="text-[11px] font-semibold text-slate-600">
-                                  {task.tag}
-                                </Text>
-                              </View>
-                            </View>
+                            <Text className="text-[14.5px] font-bold text-slate-900">
+                              {task.title}
+                            </Text>
                             <Text className="text-xs text-slate-500">
                               Done {formatFullTime(task.completedAt)} • Verified{' '}
                               {formatFullTime(task.verifiedAt)}
