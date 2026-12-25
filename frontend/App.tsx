@@ -7,10 +7,8 @@ import { PortalId } from './src/types';
 import { getTrackerConfig } from './src/data/trackersData';
 import { loadActivePortal, saveActivePortal } from './src/services/storage';
 import { useResponsive } from './src/hooks/useResponsive';
-import {
-  PortalDrawerModal,
-  PortalSidebarContent,
-} from './src/components/PortalSidebar';
+import { PortalDrawerModal, PortalSidebarContent } from './src/components/PortalSidebar';
+import { LanguageProvider } from './src/i18n/LanguageContext';
 import { DomainHeadScreen } from './src/screens/DomainHeadScreen';
 import { DepartmentTrackerScreen } from './src/screens/DepartmentTrackerScreen';
 
@@ -98,7 +96,9 @@ function AppShell() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppShell />
+      <LanguageProvider>
+        <AppShell />
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

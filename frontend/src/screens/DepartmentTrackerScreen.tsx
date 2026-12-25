@@ -40,9 +40,11 @@ import {
 import { formatFullTime } from '../utils/formatters';
 import { useResponsive } from '../hooks/useResponsive';
 import { SectionIcon } from '../components/SectionIcon';
+import { LanguageSelector } from '../components/LanguageSelector';
 import { SelectModal, SelectOption } from '../components/SelectModal';
 import { ToastBanner } from '../components/ToastBanner';
 import { AddTaskModal, SectionTasksModal } from '../components/TrackerModals';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface DepartmentTrackerScreenProps {
   config: TrackerConfig;
@@ -53,6 +55,7 @@ export const DepartmentTrackerScreen: React.FC<
   DepartmentTrackerScreenProps
 > = ({ config, onOpenPortalDrawer }) => {
   const { isMobile, isDesktop } = useResponsive();
+  const { t } = useLanguage();
   const [allTasks, setAllTasks] = useState<UnifiedTask[]>([]);
   const [activeTab, setActiveTab] = useState<TrackerTab>('active');
   const [completedFilter, setCompletedFilter] = useState<string>('all');
@@ -396,12 +399,16 @@ export const DepartmentTrackerScreen: React.FC<
                     {config.peakSeason ? (
                       <View className="px-2.5 py-0.5 rounded-full bg-maroon-soft border border-maroon-border">
                         <Text className="text-[11px] font-bold text-maroon">
-                          Scholarship Peak: {config.peakSeason}
+                          {t.scholarshipPeak}: {config.peakSeason}
                         </Text>
                       </View>
                     ) : null}
                   </View>
                 ) : null}
+              </View>
+
+              <View className="shrink-0">
+                <LanguageSelector />
               </View>
             </View>
 
@@ -413,7 +420,7 @@ export const DepartmentTrackerScreen: React.FC<
                 }`}
               >
                 <Text className="text-[10.5px] font-bold uppercase text-slate-500">
-                  Total Tasks
+                  {t.totalTasks}
                 </Text>
                 <Text className="text-[21px] font-extrabold text-slate-900 mt-0.5">
                   {overallStats.total}
@@ -426,7 +433,7 @@ export const DepartmentTrackerScreen: React.FC<
                 }`}
               >
                 <Text className="text-[10.5px] font-bold uppercase text-emerald-700">
-                  Completed
+                  {t.completed}
                 </Text>
                 <Text className="text-[21px] font-extrabold text-emerald-700 mt-0.5">
                   {overallStats.completed}
@@ -439,7 +446,7 @@ export const DepartmentTrackerScreen: React.FC<
                 }`}
               >
                 <Text className="text-[10.5px] font-bold uppercase text-rose-700">
-                  Not Completed
+                  {t.notCompleted}
                 </Text>
                 <Text className="text-[21px] font-extrabold text-rose-700 mt-0.5">
                   {overallStats.notCompleted}
@@ -452,7 +459,7 @@ export const DepartmentTrackerScreen: React.FC<
                 }`}
               >
                 <Text className="text-[10.5px] font-bold uppercase text-amber-700">
-                  Pending Verification
+                  {t.pendingVerification}
                 </Text>
                 <Text className="text-[21px] font-extrabold text-amber-700 mt-0.5">
                   {overallStats.pendingVerification}
@@ -465,7 +472,7 @@ export const DepartmentTrackerScreen: React.FC<
                 }`}
               >
                 <Text className="text-[10.5px] font-bold uppercase text-violet-700">
-                  Verified
+                  {t.verified}
                 </Text>
                 <Text className="text-[21px] font-extrabold text-violet-700 mt-0.5">
                   {overallStats.verified} / {overallStats.total}
@@ -478,7 +485,7 @@ export const DepartmentTrackerScreen: React.FC<
               <View className="flex-1 gap-1.5">
                 <View className="flex-row justify-between items-center">
                   <Text className="text-xs font-semibold text-slate-600">
-                    Completion Progress
+                    {t.completionProgress}
                   </Text>
                   <Text className="text-xs font-extrabold text-emerald-700">
                     {compPct}%
@@ -495,7 +502,7 @@ export const DepartmentTrackerScreen: React.FC<
               <View className="flex-1 gap-1.5">
                 <View className="flex-row justify-between items-center">
                   <Text className="text-xs font-semibold text-slate-600">
-                    Verification Progress
+                    {t.verificationProgress}
                   </Text>
                   <Text className="text-xs font-extrabold text-violet-700">
                     {verPct}%
@@ -528,7 +535,7 @@ export const DepartmentTrackerScreen: React.FC<
                   activeTab === 'active' ? 'text-white' : 'text-slate-600'
                 }`}
               >
-                Active Tasks
+                {t.activeTasks}
               </Text>
               <View
                 className={`px-2 py-0.5 rounded-full ${
@@ -562,7 +569,7 @@ export const DepartmentTrackerScreen: React.FC<
                   activeTab === 'completed' ? 'text-white' : 'text-slate-600'
                 }`}
               >
-                Completed
+                {t.completed}
               </Text>
               <View
                 className={`px-2 py-0.5 rounded-full ${
@@ -598,14 +605,14 @@ export const DepartmentTrackerScreen: React.FC<
                 >
                   <Plus size={16} color="#ffffff" strokeWidth={2.5} />
                   <Text className="text-white text-[13.5px] font-bold">
-                    Add Task
+                    {t.addTask}
                   </Text>
                 </Pressable>
               </View>
 
               <View className="px-4 py-2.5 rounded-xl bg-slate-200/60">
                 <Text className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                  LIST NAME
+                  {t.listName}
                 </Text>
               </View>
 
@@ -657,7 +664,7 @@ export const DepartmentTrackerScreen: React.FC<
                 <View className="flex-row items-center justify-between gap-3 flex-wrap">
                   <View className="flex-row items-center gap-2 flex-wrap flex-1 min-w-[200px]">
                     <Text className="text-[17px] font-extrabold text-slate-900">
-                      Completed &amp; Verified
+                      {t.completedAndVerified}
                     </Text>
                     <View className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
                       <Text className="text-[11.5px] font-bold text-emerald-700">
@@ -672,7 +679,7 @@ export const DepartmentTrackerScreen: React.FC<
                     className="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 active:bg-slate-200"
                   >
                     <Text className="text-xs font-bold text-slate-700">
-                      ← Back to Active Tasks
+                      {t.backToActiveTasks}
                     </Text>
                   </Pressable>
                 </View>
@@ -701,7 +708,7 @@ export const DepartmentTrackerScreen: React.FC<
                       setCompletedSearch(val);
                       persistPrefs({ completedSearch: val });
                     }}
-                    placeholder="Search completed tasks..."
+                    placeholder={t.searchCompletedTasks}
                     placeholderTextColor="#94a3b8"
                     className={`${isMobile ? 'w-full' : 'flex-1'} h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13.5px] text-slate-900 outline-none`}
                   />
@@ -814,7 +821,7 @@ export const DepartmentTrackerScreen: React.FC<
           )}
 
           <Text className="text-center text-xs text-slate-400 mt-4">
-            All changes are saved automatically • {config.name}
+            {t.autoSavedFooter} • {config.name}
           </Text>
         </View>
       </ScrollView>

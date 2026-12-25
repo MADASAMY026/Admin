@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ShieldCheck, X } from 'lucide-react-native';
 import { PortalId } from '../types';
 import { TRACKER_CONFIGS } from '../data/trackersData';
+import { useLanguage } from '../i18n/LanguageContext';
 import { SectionIcon } from './SectionIcon';
 
 interface PortalSidebarContentProps {
@@ -19,6 +20,7 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
   onClose,
   isDrawer = false,
 }) => {
+  const { t } = useLanguage();
   const handleSelect = (id: PortalId) => {
     onSelectPortal(id);
     onClose?.();
@@ -37,13 +39,13 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
               numberOfLines={1}
               className="text-[15px] font-extrabold text-slate-900"
             >
-              Admin Portal
+              {t.adminPortal}
             </Text>
             <Text
               numberOfLines={1}
               className="text-[11px] font-medium text-slate-500"
             >
-              Verification &amp; Staff Trackers
+              {t.portalSubtitle}
             </Text>
           </View>
         </View>
@@ -62,7 +64,7 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
       <ScrollView className="flex-1 px-3 py-3" showsVerticalScrollIndicator={false}>
         {/* Domain Head Section */}
         <Text className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Verification Portal
+          {t.verificationPortal}
         </Text>
         <Pressable
           onPress={() => handleSelect('domain-head')}
@@ -84,13 +86,13 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
                 : 'font-semibold text-slate-700'
             }`}
           >
-            Domain Head
+            {t.domainHead}
           </Text>
         </Pressable>
 
         {/* Department Trackers Section */}
         <Text className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Staff Trackers ({TRACKER_CONFIGS.length})
+          {t.staffTrackers} ({TRACKER_CONFIGS.length})
         </Text>
         <View className="gap-1 pb-6">
           {TRACKER_CONFIGS.map((cfg) => {

@@ -44,8 +44,10 @@ import { formatFullTime } from '../utils/formatters';
 import { exportDomainHeadOverviewPdf } from '../utils/exportPdf';
 import { useResponsive } from '../hooks/useResponsive';
 import { CircularProgressRing } from '../components/CircularProgressRing';
+import { LanguageSelector } from '../components/LanguageSelector';
 import { SelectModal, SelectOption } from '../components/SelectModal';
 import { ToastBanner } from '../components/ToastBanner';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface DomainHeadScreenProps {
   onOpenPortalDrawer?: () => void;
@@ -69,6 +71,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
   onOpenPortalDrawer,
 }) => {
   const { isMobile, isDesktop } = useResponsive();
+  const { t } = useLanguage();
   const [allTasks, setAllTasks] = useState<UnifiedTask[]>([]);
   const [activePage, setActivePage] = useState<string>('overview');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -311,8 +314,18 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
     [filteredDeptTasks],
   );
 
+  const statusFilterOptions: SelectOption[] = useMemo(
+    () => [
+      { label: t.allStatus, value: 'all' },
+      { label: t.pendingVerification, value: 'not-verified' },
+      { label: t.verified, value: 'verified' },
+    ],
+    [t],
+  );
+
   const statusFilterLabel =
-    STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label || 'All status';
+    statusFilterOptions.find((o) => o.value === statusFilter)?.label ||
+    t.allStatus;
 
   if (loading) {
     return (
@@ -354,21 +367,23 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 numberOfLines={1}
                 className="text-[17px] font-bold text-slate-900"
               >
-                Domain Head
+                {t.domainHead}
               </Text>
             </Pressable>
           </View>
 
-          <View className="flex-row items-center gap-2.5 shrink-0">
+          <View className="flex-row items-center gap-2 shrink-0">
+            <LanguageSelector />
+
             {isOverview ? (
               <Pressable
                 onPress={handleExportPdf}
-                className="px-3.5 h-9 rounded-full bg-maroon-soft border border-maroon-border flex-row items-center gap-1.5"
-                accessibilityLabel="Export Overview PDF"
+                className="px-3 h-9 rounded-full bg-maroon-soft border border-maroon-border flex-row items-center gap-1.5"
+                accessibilityLabel={t.exportPdf}
               >
                 <FileText size={15} color="#7b0323" />
                 <Text className="text-xs font-bold text-maroon">
-                  Export PDF
+                  {t.exportPdf}
                 </Text>
               </Pressable>
             ) : null}
@@ -402,12 +417,12 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 >
                   <ChevronLeft size={14} color="#7b0323" />
                   <Text className="text-xs font-semibold text-maroon">
-                    Back to Overview
+                    {t.backToOverview}
                   </Text>
                 </Pressable>
               ) : null}
               <Text className="text-[22px] font-bold text-slate-900">
-                {isOverview ? 'Overview' : currentDept?.name || 'Overview'}
+                {isOverview ? t.overview : currentDept?.name || t.overview}
               </Text>
             </View>
 
@@ -425,7 +440,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 <TextInput
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  placeholder="Search tasks or responsibilities..."
+                  placeholder={t.searchPlaceholder}
                   placeholderTextColor="#94a3b8"
                   className="flex-1 ml-2 text-[13.5px] text-slate-900 outline-none"
                 />
@@ -458,17 +473,15 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between">
               <View className="gap-0.5 flex-1 pr-2">
                 <Text className="text-xs font-semibold text-slate-500">
-                  Total Verifications
+                  {t.totalVerifications}
                 </Text>
                 <Text className="text-[24px] font-bold text-slate-900">
                   {activeStats.total}
                 </Text>
                 <Text className="text-xs text-slate-500">
                   {isOverview
-                    ? `Across ${departments.length} departments`
-                    : `${activeStats.total} ${
-                        activeStats.total === 1 ? 'task' : 'tasks'
-                      } in department`}
+                    ? `${departments.length} ${t.acrossDepartments}`
+                    : `${activeStats.total} ${t.tasksInDepartment}`}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-maroon-soft border border-maroon-border items-center justify-center">
@@ -479,7 +492,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between">
               <View className="gap-0.5 flex-1 pr-2">
                 <Text className="text-xs font-semibold text-slate-500">
-                  Verified
+                  {t.verified}
                 </Text>
                 <View className="flex-row items-baseline gap-1">
                   <Text className="text-[24px] font-bold text-slate-900">
@@ -491,8 +504,8 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 </View>
                 <Text className="text-xs text-slate-500">
                   {activeStats.notVerified === 0
-                    ? 'All tasks verified!'
-                    : `${activeStats.notVerified} remaining`}
+                    ? t.allTasksVerified
+                    : `${activeStats.notVerified} ${t.remaining}`}
                 </Text>
               </View>
               <CircularProgressRing pct={activeStats.pct} />
@@ -501,15 +514,15 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between">
               <View className="gap-0.5 flex-1 pr-2">
                 <Text className="text-xs font-semibold text-slate-500">
-                  Not Verified
+                  {t.notVerified}
                 </Text>
                 <Text className="text-[24px] font-bold text-brandAmber">
                   {activeStats.notVerified}
                 </Text>
                 <Text className="text-xs text-slate-500">
                   {activeStats.notVerified === 0
-                    ? 'All caught up'
-                    : 'Action pending'}
+                    ? t.allCaughtUp
+                    : t.actionPending}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-brandAmber-soft border border-brandAmber-border items-center justify-center">
@@ -542,7 +555,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
               <View className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                 <View className="px-5 py-3 bg-slate-50 border-b border-slate-200">
                   <Text className="text-xs font-semibold text-slate-500">
-                    Department
+                    {t.department}
                   </Text>
                 </View>
 
@@ -605,7 +618,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 <View className="flex-1 min-w-[200px]">
                   <View className="flex-row items-center gap-2 flex-wrap">
                     <Text className="text-[16px] font-bold text-slate-900">
-                      Task Completed List
+                      {t.taskCompletedList}
                     </Text>
                     <View
                       className={`px-2.5 py-0.5 rounded-full border ${
@@ -623,10 +636,10 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                         }`}
                       >
                         {activeStats.total === 0
-                          ? '0 Submitted'
+                          ? `0 ${t.submitted}`
                           : activeStats.notVerified === 0
-                            ? 'All Verified'
-                            : `${activeStats.verified} of ${activeStats.total} Verified`}
+                            ? t.allVerified
+                            : `${activeStats.verified} / ${activeStats.total} ${t.verified}`}
                       </Text>
                     </View>
                   </View>
@@ -648,7 +661,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   >
                     <CheckCheck size={15} color="#ffffff" />
                     <Text className="text-white text-xs font-semibold">
-                      Verify All
+                      {t.verifyAll}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -731,7 +744,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                       <View className="px-4 py-2 rounded-lg flex-row items-center justify-center gap-1.5 border bg-verified-soft border-verified-border">
                         <Check size={15} color="#0a8754" strokeWidth={2.4} />
                         <Text className="text-xs font-semibold text-verified">
-                          Verified
+                          {t.verified}
                         </Text>
                       </View>
                     ) : (
@@ -741,7 +754,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                       >
                         <Check size={15} color="#ffffff" strokeWidth={2.4} />
                         <Text className="text-xs font-semibold text-white">
-                          Verify
+                          {t.verify}
                         </Text>
                       </Pressable>
                     )}
@@ -854,8 +867,8 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
       {/* Status Filter Modal */}
       <SelectModal
         visible={filterModalOpen}
-        title="Filter by Verification Status"
-        options={STATUS_OPTIONS}
+        title={t.filterByStatus}
+        options={statusFilterOptions}
         selectedValue={statusFilter}
         onSelect={(val) => setStatusFilter(val as DomainHeadStatusFilter)}
         onClose={() => setFilterModalOpen(false)}
