@@ -22,23 +22,27 @@ import {
   TrackerConfig,
   TrackerOverallStats,
   TrackerSectionStats,
-  TrackerState,
+  TrackerTab,
   TrackerTask,
+  UnifiedTask,
 } from '../types';
 import {
-  createDefaultTrackerState,
-  loadTrackerState,
-  saveTrackerState,
+  addUnifiedTask,
+  loadTrackerUiPrefs,
+  loadUnifiedTasks,
+  removeUnifiedTask,
+  renameUnifiedTask,
+  restoreUnifiedTask,
+  saveTrackerUiPrefs,
+  setUnifiedTaskCompleted,
+  subscribeUnifiedTasks,
 } from '../services/storage';
-import { formatFullTime, genId } from '../utils/formatters';
+import { formatFullTime } from '../utils/formatters';
 import { useResponsive } from '../hooks/useResponsive';
 import { SectionIcon } from '../components/SectionIcon';
 import { SelectModal, SelectOption } from '../components/SelectModal';
 import { ToastBanner } from '../components/ToastBanner';
-import {
-  AddTaskModal,
-  SectionTasksModal,
-} from '../components/TrackerModals';
+import { AddTaskModal, SectionTasksModal } from '../components/TrackerModals';
 
 interface DepartmentTrackerScreenProps {
   config: TrackerConfig;
@@ -49,9 +53,10 @@ export const DepartmentTrackerScreen: React.FC<
   DepartmentTrackerScreenProps
 > = ({ config, onOpenPortalDrawer }) => {
   const { isMobile, isDesktop } = useResponsive();
-  const [state, setState] = useState<TrackerState>(() =>
-    createDefaultTrackerState(config),
-  );
+  const [allTasks, setAllTasks] = useState<UnifiedTask[]>([]);
+  const [activeTab, setActiveTab] = useState<TrackerTab>('active');
+  const [completedFilter, setCompletedFilter] = useState<string>('all');
+  const [completedSearch, setCompletedSearch] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [openSectionId, setOpenSectionId] = useState<string | null>(null);
   const [addModalConfig, setAddModalConfig] = useState<{
@@ -77,14 +82,27 @@ export const DepartmentTrackerScreen: React.FC<
     let mounted = true;
     setLoading(true);
     setOpenSectionId(null);
-    loadTrackerState(config).then((loaded) => {
-      if (mounted) {
-        setState(loaded);
+
+    Promise.all([loadUnifiedTasks(), loadTrackerUiPrefs(config)]).then(
+      ([tasks, prefs]) => {
+        if (!mounted) return;
+        setAllTasks(tasks);
+        setActiveTab(prefs.activeTab);
+        setCompletedFilter(prefs.completedFilter);
+        setCompletedSearch(prefs.completedSearch);
         setLoading(false);
+      },
+    );
+
+    const unsubscribe = subscribeUnifiedTasks((nextTasks) => {
+      if (mounted) {
+        setAllTasks(nextTasks);
       }
     });
+
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, [config]);
 
@@ -114,41 +132,70 @@ export const DepartmentTrackerScreen: React.FC<
     setToast((prev) => ({ ...prev, visible: false }));
   }, []);
 
-  const updateAndSave = useCallback(
-    (updater: (prev: TrackerState) => TrackerState) => {
-      setState((prev) => {
-        const next = updater(prev);
-        void saveTrackerState(config, next);
-        return next;
-      });
+  const persistPrefs = useCallback(
+    (next: {
+      activeTab?: TrackerTab;
+      completedFilter?: string;
+      completedSearch?: string;
+    }) => {
+      const merged = {
+        activeTab: next.activeTab ?? activeTab,
+        completedFilter: next.completedFilter ?? completedFilter,
+        completedSearch: next.completedSearch ?? completedSearch,
+      };
+      void saveTrackerUiPrefs(config, merged);
     },
-    [config],
+    [config, activeTab, completedFilter, completedSearch],
   );
+
+  const deptTasks = useMemo(
+    () => allTasks.filter((t) => t.departmentId === config.id),
+    [allTasks, config.id],
+  );
+
+  const tasksBySection = useMemo(() => {
+    const map: Record<string, UnifiedTask[]> = {};
+    config.sections.forEach((s) => {
+      map[s.id] = [];
+    });
+    deptTasks.forEach((t) => {
+      if (map[t.sectionId]) {
+        map[t.sectionId].push(t);
+      }
+    });
+    return map;
+  }, [config.sections, deptTasks]);
 
   const overallStats = useMemo<TrackerOverallStats>(() => {
     let total = 0;
     let completed = 0;
     let verified = 0;
+    let pendingVerification = 0;
     let bothDone = 0;
 
-    config.sections.forEach((def) => {
-      (state.sections[def.id] || []).forEach((t) => {
-        total++;
-        if (t.completed) completed++;
-        if (t.verified) verified++;
-        if (t.completed && t.verified) bothDone++;
-      });
+    deptTasks.forEach((t) => {
+      total++;
+      if (t.completed) {
+        completed++;
+        if (t.verified) {
+          verified++;
+          bothDone++;
+        } else {
+          pendingVerification++;
+        }
+      }
     });
 
     return {
       total,
       completed,
       notCompleted: total - completed,
+      pendingVerification,
       verified,
       bothDone,
       activeCount: total - bothDone,
     };
-  }, [config.sections, state.sections]);
+  }, [deptTasks]);
 
   const compPct =
     overallStats.total > 0
@@ -161,264 +208,98 @@ export const DepartmentTrackerScreen: React.FC<
 
   const getSectionStats = useCallback(
     (secId: string): TrackerSectionStats => {
-      const arr = state.sections[secId] || [];
+      const arr = tasksBySection[secId] || [];
       const total = arr.length;
       const done = arr.filter((t) => t.completed).length;
       const awaiting = arr.filter((t) => t.completed && !t.verified).length;
       const verified = arr.filter((t) => t.verified).length;
       return { total, done, awaiting, verified };
     },
-    [state.sections],
+    [tasksBySection],
   );
 
   const switchToCompleted = useCallback(() => {
     setOpenSectionId(null);
-    updateAndSave((prev) => ({ ...prev, activeTab: 'completed' }));
+    setActiveTab('completed');
+    persistPrefs({ activeTab: 'completed' });
     scrollRef.current?.scrollTo({ y: 0, animated: true });
-  }, [updateAndSave]);
+  }, [persistPrefs]);
 
   const switchToActive = useCallback(() => {
     setOpenSectionId(null);
-    updateAndSave((prev) => ({
-      ...prev,
+    setActiveTab('active');
+    setCompletedFilter('all');
+    setCompletedSearch('');
+    persistPrefs({
       activeTab: 'active',
       completedFilter: 'all',
       completedSearch: '',
-    }));
+    });
     scrollRef.current?.scrollTo({ y: 0, animated: true });
-  }, [updateAndSave]);
+  }, [persistPrefs]);
 
   const handleSetTaskStatus = useCallback(
-    (secId: string, taskId: string, isNowCompleted: boolean) => {
-      const currentTask = (state.sections[secId] || []).find(
-        (t) => t.id === taskId,
-      );
+    async (_secId: string, taskId: string, isNowCompleted: boolean) => {
+      const currentTask = deptTasks.find((t) => t.id === taskId);
       if (!currentTask) return;
       const prevCompleted = currentTask.completed;
-      const prevCompletedAt = currentTask.completedAt;
 
-      updateAndSave((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          [secId]: (prev.sections[secId] || []).map((t) =>
-            t.id !== taskId
-              ? t
-              : {
-                  ...t,
-                  completed: isNowCompleted,
-                  completedAt: isNowCompleted
-                    ? new Date().toISOString()
-                    : null,
-                },
-          ),
-        },
-      }));
+      await setUnifiedTaskCompleted(taskId, isNowCompleted);
 
-      if (isNowCompleted && currentTask.verified) {
-        showToast(`Added to Completed · ${currentTask.title}`, {
-          dotColor: '#10b981',
-          actionLabel: 'View Completed',
-          onAction: switchToCompleted,
-          onUndo: () => {
-            updateAndSave((prev) => ({
-              ...prev,
-              sections: {
-                ...prev.sections,
-                [secId]: (prev.sections[secId] || []).map((t) =>
-                  t.id !== taskId
-                    ? t
-                    : {
-                        ...t,
-                        completed: prevCompleted,
-                        completedAt: prevCompletedAt,
-                      },
-                ),
-              },
-            }));
-          },
-        });
-      } else if (!isNowCompleted && prevCompleted && currentTask.verified) {
-        showToast(`Removed from Completed · ${currentTask.title}`, {
+      if (isNowCompleted && !prevCompleted) {
+        showToast(`Submitted to Domain Head · ${currentTask.title}`, {
           dotColor: '#f59e0b',
           onUndo: () => {
-            updateAndSave((prev) => ({
-              ...prev,
-              sections: {
-                ...prev.sections,
-                [secId]: (prev.sections[secId] || []).map((t) =>
-                  t.id !== taskId
-                    ? t
-                    : {
-                        ...t,
-                        completed: true,
-                        completedAt: prevCompletedAt || new Date().toISOString(),
-                      },
-                ),
-              },
-            }));
+            void setUnifiedTaskCompleted(taskId, false);
+          },
+        });
+      } else if (!isNowCompleted && prevCompleted) {
+        showToast(`Marked Not Completed · ${currentTask.title}`, {
+          dotColor: '#64748b',
+          onUndo: () => {
+            void setUnifiedTaskCompleted(taskId, true);
           },
         });
       }
     },
-    [state.sections, updateAndSave, showToast, switchToCompleted],
-  );
-
-  const handleToggleVerified = useCallback(
-    (secId: string, taskId: string) => {
-      const currentTask = (state.sections[secId] || []).find(
-        (t) => t.id === taskId,
-      );
-      if (!currentTask) return;
-      const prevVerified = currentTask.verified;
-      const prevVerifiedAt = currentTask.verifiedAt;
-      const isNowVerified = !prevVerified;
-
-      updateAndSave((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          [secId]: (prev.sections[secId] || []).map((t) =>
-            t.id !== taskId
-              ? t
-              : {
-                  ...t,
-                  verified: isNowVerified,
-                  verifiedAt: isNowVerified ? new Date().toISOString() : null,
-                },
-          ),
-        },
-      }));
-
-      if (isNowVerified && currentTask.completed) {
-        showToast(`Added to Completed · ${currentTask.title}`, {
-          dotColor: '#10b981',
-          actionLabel: 'View Completed',
-          onAction: switchToCompleted,
-          onUndo: () => {
-            updateAndSave((prev) => ({
-              ...prev,
-              sections: {
-                ...prev.sections,
-                [secId]: (prev.sections[secId] || []).map((t) =>
-                  t.id !== taskId
-                    ? t
-                    : {
-                        ...t,
-                        verified: prevVerified,
-                        verifiedAt: prevVerifiedAt,
-                      },
-                ),
-              },
-            }));
-          },
-        });
-      } else if (!isNowVerified && prevVerified && currentTask.completed) {
-        showToast(`Removed from Completed · ${currentTask.title}`, {
-          dotColor: '#f59e0b',
-          onUndo: () => {
-            updateAndSave((prev) => ({
-              ...prev,
-              sections: {
-                ...prev.sections,
-                [secId]: (prev.sections[secId] || []).map((t) =>
-                  t.id !== taskId
-                    ? t
-                    : {
-                        ...t,
-                        verified: true,
-                        verifiedAt: prevVerifiedAt || new Date().toISOString(),
-                      },
-                ),
-              },
-            }));
-          },
-        });
-      }
-    },
-    [state.sections, updateAndSave, showToast, switchToCompleted],
+    [deptTasks, showToast],
   );
 
   const handleRemoveTask = useCallback(
-    (secId: string, taskId: string) => {
-      const arr = state.sections[secId] || [];
-      const idx = arr.findIndex((t) => t.id === taskId);
-      if (idx === -1) return;
-      const removed = arr[idx];
-
-      updateAndSave((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          [secId]: (prev.sections[secId] || []).filter((t) => t.id !== taskId),
-        },
-      }));
+    async (_secId: string, taskId: string) => {
+      const { removed, index } = await removeUnifiedTask(taskId);
+      if (!removed) return;
 
       showToast(`Removed · ${removed.title}`, {
         dotColor: '#ef4444',
         onUndo: () => {
-          updateAndSave((prev) => {
-            const list = [...(prev.sections[secId] || [])];
-            list.splice(Math.min(idx, list.length), 0, removed);
-            return {
-              ...prev,
-              sections: { ...prev.sections, [secId]: list },
-            };
-          });
+          void restoreUnifiedTask(removed, index);
         },
       });
     },
-    [state.sections, updateAndSave, showToast],
+    [showToast],
   );
 
   const handleRenameTask = useCallback(
-    (secId: string, taskId: string, nextTitle: string) => {
-      updateAndSave((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          [secId]: (prev.sections[secId] || []).map((t) =>
-            t.id === taskId ? { ...t, title: nextTitle } : t,
-          ),
-        },
-      }));
+    async (_secId: string, taskId: string, nextTitle: string) => {
+      await renameUnifiedTask(taskId, nextTitle);
       showToast('Task renamed', { dotColor: '#7b0323', duration: 2200 });
     },
-    [updateAndSave, showToast],
+    [showToast],
   );
 
   const handleAddTask = useCallback(
-    (secId: string, title: string, isCustom: boolean) => {
-      const newTask: TrackerTask = {
-        id: genId('t'),
-        title,
-        tag: isCustom ? 'Custom' : 'Added',
-        completed: false,
-        verified: false,
-        createdAt: new Date().toISOString(),
-        completedAt: null,
-        verifiedAt: null,
-      };
-
-      updateAndSave((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          [secId]: [...(prev.sections[secId] || []), newTask],
-        },
-      }));
-
+    async (secId: string, title: string, isCustom: boolean) => {
+      await addUnifiedTask(config, secId, title, isCustom);
       setAddModalConfig({ open: false, secId: null, forceCustom: false });
       showToast(`Added · ${title}`, {
         dotColor: '#7b0323',
         actionLabel: openSectionId === secId ? undefined : 'Open',
         onAction:
-          openSectionId === secId
-            ? undefined
-            : () => setOpenSectionId(secId),
+          openSectionId === secId ? undefined : () => setOpenSectionId(secId),
       });
     },
-    [updateAndSave, showToast, openSectionId],
+    [config, showToast, openSectionId],
   );
 
   const activeModalSection = useMemo(
@@ -439,14 +320,14 @@ export const DepartmentTrackerScreen: React.FC<
 
   const completedGroups = useMemo(() => {
     const defs =
-      state.completedFilter === 'all'
+      completedFilter === 'all'
         ? config.sections
-        : config.sections.filter((d) => d.id === state.completedFilter);
-    const q = state.completedSearch.trim().toLowerCase();
+        : config.sections.filter((d) => d.id === completedFilter);
+    const q = completedSearch.trim().toLowerCase();
 
     return defs
       .map((def) => {
-        const tasks = (state.sections[def.id] || []).filter(
+        const tasks = (tasksBySection[def.id] || []).filter(
           (t) =>
             t.completed &&
             t.verified &&
@@ -457,12 +338,7 @@ export const DepartmentTrackerScreen: React.FC<
         return { def, tasks };
       })
       .filter((g) => g.tasks.length > 0);
-  }, [
-    config.sections,
-    state.completedFilter,
-    state.completedSearch,
-    state.sections,
-  ]);
+  }, [config.sections, completedFilter, completedSearch, tasksBySection]);
 
   if (loading) {
     return (
@@ -474,7 +350,7 @@ export const DepartmentTrackerScreen: React.FC<
 
   return (
     <View className="flex-1 bg-canvas-tracker">
-      {/* Top 3px Blue Scroll Progress Accent */}
+      {/* Top 3px Maroon Accent */}
       <View className="h-[3px] w-full bg-maroon" />
 
       <ScrollView
@@ -529,17 +405,17 @@ export const DepartmentTrackerScreen: React.FC<
               </View>
             </View>
 
-            {/* 4 KPI Counters (2x2 on mobile, 4-column on tablet/desktop) */}
+            {/* 5 KPI Counters: Total, Completed, Not Completed, Pending Verification, Verified */}
             <View className="flex-row flex-wrap gap-2.5">
               <View
                 className={`bg-slate-50 rounded-2xl border border-slate-200 p-3 ${
                   isMobile ? 'w-[48%]' : 'flex-1'
                 }`}
               >
-                <Text className="text-[11px] font-bold uppercase text-slate-500">
+                <Text className="text-[10.5px] font-bold uppercase text-slate-500">
                   Total Tasks
                 </Text>
-                <Text className="text-[22px] font-extrabold text-slate-900 mt-0.5">
+                <Text className="text-[21px] font-extrabold text-slate-900 mt-0.5">
                   {overallStats.total}
                 </Text>
               </View>
@@ -549,11 +425,24 @@ export const DepartmentTrackerScreen: React.FC<
                   isMobile ? 'w-[48%]' : 'flex-1'
                 }`}
               >
-                <Text className="text-[11px] font-bold uppercase text-emerald-700">
+                <Text className="text-[10.5px] font-bold uppercase text-emerald-700">
                   Completed
                 </Text>
-                <Text className="text-[22px] font-extrabold text-emerald-700 mt-0.5">
+                <Text className="text-[21px] font-extrabold text-emerald-700 mt-0.5">
                   {overallStats.completed}
+                </Text>
+              </View>
+
+              <View
+                className={`bg-rose-50 rounded-2xl border border-rose-200 p-3 ${
+                  isMobile ? 'w-[48%]' : 'flex-1'
+                }`}
+              >
+                <Text className="text-[10.5px] font-bold uppercase text-rose-700">
+                  Not Completed
+                </Text>
+                <Text className="text-[21px] font-extrabold text-rose-700 mt-0.5">
+                  {overallStats.notCompleted}
                 </Text>
               </View>
 
@@ -562,32 +451,30 @@ export const DepartmentTrackerScreen: React.FC<
                   isMobile ? 'w-[48%]' : 'flex-1'
                 }`}
               >
-                <Text className="text-[11px] font-bold uppercase text-amber-700">
-                  Not Completed
+                <Text className="text-[10.5px] font-bold uppercase text-amber-700">
+                  Pending Verification
                 </Text>
-                <Text className="text-[22px] font-extrabold text-amber-700 mt-0.5">
-                  {overallStats.notCompleted}
+                <Text className="text-[21px] font-extrabold text-amber-700 mt-0.5">
+                  {overallStats.pendingVerification}
                 </Text>
               </View>
 
               <View
                 className={`bg-violet-50 rounded-2xl border border-violet-200 p-3 ${
-                  isMobile ? 'w-[48%]' : 'flex-1'
+                  isMobile ? 'w-full' : 'flex-1'
                 }`}
               >
-                <Text className="text-[11px] font-bold uppercase text-violet-700">
+                <Text className="text-[10.5px] font-bold uppercase text-violet-700">
                   Verified
                 </Text>
-                <Text className="text-[22px] font-extrabold text-violet-700 mt-0.5">
+                <Text className="text-[21px] font-extrabold text-violet-700 mt-0.5">
                   {overallStats.verified} / {overallStats.total}
                 </Text>
               </View>
             </View>
 
             {/* Dual Progress Bars */}
-            <View
-              className={`gap-3 ${isMobile ? 'flex-col' : 'flex-row'}`}
-            >
+            <View className={`gap-3 ${isMobile ? 'flex-col' : 'flex-row'}`}>
               <View className="flex-1 gap-1.5">
                 <View className="flex-row justify-between items-center">
                   <Text className="text-xs font-semibold text-slate-600">
@@ -629,36 +516,28 @@ export const DepartmentTrackerScreen: React.FC<
             <Pressable
               onPress={switchToActive}
               className={`flex-1 py-2.5 px-3 rounded-xl flex-row items-center justify-center gap-2 ${
-                state.activeTab === 'active'
-                  ? 'bg-maroon'
-                  : 'active:bg-slate-100'
+                activeTab === 'active' ? 'bg-maroon' : 'active:bg-slate-100'
               }`}
             >
               <ClipboardList
                 size={15}
-                color={state.activeTab === 'active' ? '#ffffff' : '#475569'}
+                color={activeTab === 'active' ? '#ffffff' : '#475569'}
               />
               <Text
                 className={`text-xs sm:text-[13px] font-bold ${
-                  state.activeTab === 'active'
-                    ? 'text-white'
-                    : 'text-slate-600'
+                  activeTab === 'active' ? 'text-white' : 'text-slate-600'
                 }`}
               >
                 Active Tasks
               </Text>
               <View
                 className={`px-2 py-0.5 rounded-full ${
-                  state.activeTab === 'active'
-                    ? 'bg-white/20'
-                    : 'bg-slate-100'
+                  activeTab === 'active' ? 'bg-white/20' : 'bg-slate-100'
                 }`}
               >
                 <Text
                   className={`text-[11px] font-extrabold ${
-                    state.activeTab === 'active'
-                      ? 'text-white'
-                      : 'text-slate-700'
+                    activeTab === 'active' ? 'text-white' : 'text-slate-700'
                   }`}
                 >
                   {overallStats.activeCount}
@@ -669,34 +548,30 @@ export const DepartmentTrackerScreen: React.FC<
             <Pressable
               onPress={switchToCompleted}
               className={`flex-1 py-2.5 px-3 rounded-xl flex-row items-center justify-center gap-2 ${
-                state.activeTab === 'completed'
+                activeTab === 'completed'
                   ? 'bg-emerald-600'
                   : 'active:bg-slate-100'
               }`}
             >
               <CheckCircle2
                 size={15}
-                color={state.activeTab === 'completed' ? '#ffffff' : '#475569'}
+                color={activeTab === 'completed' ? '#ffffff' : '#475569'}
               />
               <Text
                 className={`text-xs sm:text-[13px] font-bold ${
-                  state.activeTab === 'completed'
-                    ? 'text-white'
-                    : 'text-slate-600'
+                  activeTab === 'completed' ? 'text-white' : 'text-slate-600'
                 }`}
               >
                 Completed
               </Text>
               <View
                 className={`px-2 py-0.5 rounded-full ${
-                  state.activeTab === 'completed'
-                    ? 'bg-white/20'
-                    : 'bg-emerald-50'
+                  activeTab === 'completed' ? 'bg-white/20' : 'bg-emerald-50'
                 }`}
               >
                 <Text
                   className={`text-[11px] font-extrabold ${
-                    state.activeTab === 'completed'
+                    activeTab === 'completed'
                       ? 'text-white'
                       : 'text-emerald-700'
                   }`}
@@ -708,7 +583,7 @@ export const DepartmentTrackerScreen: React.FC<
           </View>
 
           {/* 3. ACTIVE TASKS VIEW */}
-          {state.activeTab === 'active' ? (
+          {activeTab === 'active' ? (
             <View className="gap-3">
               <View className="flex-row items-center justify-between gap-3 flex-wrap">
                 <Pressable
@@ -740,7 +615,7 @@ export const DepartmentTrackerScreen: React.FC<
                   const countLabel =
                     st.total === 1 ? '1 task' : `${st.total} tasks`;
                   const dotColor =
-                    st.total > 0 && st.done === st.total
+                    st.total > 0 && st.verified === st.total
                       ? '#10b981'
                       : st.done > 0
                         ? '#f59e0b'
@@ -776,7 +651,7 @@ export const DepartmentTrackerScreen: React.FC<
               </View>
             </View>
           ) : (
-            /* 4. COMPLETED PAGE VIEW */
+            /* 4. COMPLETED VIEW */
             <View className="gap-3">
               <View className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 gap-3.5 shadow-sm">
                 <View className="flex-row items-center justify-between gap-3 flex-wrap">
@@ -814,20 +689,18 @@ export const DepartmentTrackerScreen: React.FC<
                       className="text-[13.5px] font-semibold text-slate-700 flex-1"
                     >
                       {completedFilterOptions.find(
-                        (o) => o.value === state.completedFilter,
+                        (o) => o.value === completedFilter,
                       )?.label || 'All Sections'}
                     </Text>
                     <ChevronDown size={15} color="#64748b" />
                   </Pressable>
 
                   <TextInput
-                    value={state.completedSearch}
-                    onChangeText={(val) =>
-                      updateAndSave((prev) => ({
-                        ...prev,
-                        completedSearch: val,
-                      }))
-                    }
+                    value={completedSearch}
+                    onChangeText={(val) => {
+                      setCompletedSearch(val);
+                      persistPrefs({ completedSearch: val });
+                    }}
                     placeholder="Search completed tasks..."
                     placeholderTextColor="#94a3b8"
                     className={`${isMobile ? 'w-full' : 'flex-1'} h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13.5px] text-slate-900 outline-none`}
@@ -858,13 +731,14 @@ export const DepartmentTrackerScreen: React.FC<
                     Try clearing the search box or switching to All Sections.
                   </Text>
                   <Pressable
-                    onPress={() =>
-                      updateAndSave((prev) => ({
-                        ...prev,
+                    onPress={() => {
+                      setCompletedFilter('all');
+                      setCompletedSearch('');
+                      persistPrefs({
                         completedFilter: 'all',
                         completedSearch: '',
-                      }))
-                    }
+                      });
+                    }}
                     className="px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200"
                   >
                     <Text className="text-xs font-bold text-slate-700">
@@ -918,17 +792,17 @@ export const DepartmentTrackerScreen: React.FC<
                               <ChevronDown size={14} color="#047857" />
                             </Pressable>
 
-                            <Pressable
-                              onPress={() =>
-                                handleToggleVerified(def.id, task.id)
-                              }
-                              className="flex-1 h-10 px-3 rounded-xl bg-violet-50 border border-violet-300 flex-row items-center justify-center gap-1.5"
-                            >
-                              <Check size={14} color="#7c3aed" strokeWidth={2.6} />
-                              <Text className="text-xs font-bold text-violet-700">
+                            {/* Read-only Verified badge (only Domain Head verifies) */}
+                            <View className="flex-1 h-10 px-3 rounded-xl bg-emerald-50 border border-emerald-300 flex-row items-center justify-center gap-1.5">
+                              <Check
+                                size={14}
+                                color="#047857"
+                                strokeWidth={2.6}
+                              />
+                              <Text className="text-xs font-bold text-emerald-700">
                                 Verified
                               </Text>
-                            </Pressable>
+                            </View>
                           </View>
                         </View>
                       ))}
@@ -951,7 +825,7 @@ export const DepartmentTrackerScreen: React.FC<
         config={config}
         section={activeModalSection}
         tasks={
-          activeModalSection ? state.sections[activeModalSection.id] || [] : []
+          activeModalSection ? tasksBySection[activeModalSection.id] || [] : []
         }
         stats={
           activeModalSection
@@ -960,7 +834,6 @@ export const DepartmentTrackerScreen: React.FC<
         }
         onClose={() => setOpenSectionId(null)}
         onSetStatus={handleSetTaskStatus}
-        onToggleVerified={handleToggleVerified}
         onRemoveTask={handleRemoveTask}
         onRenameTask={handleRenameTask}
         onQuickAssign={(secId, title) => handleAddTask(secId, title, false)}
@@ -984,10 +857,11 @@ export const DepartmentTrackerScreen: React.FC<
         visible={completedFilterOpen}
         title="Filter by Section"
         options={completedFilterOptions}
-        selectedValue={state.completedFilter}
-        onSelect={(val) =>
-          updateAndSave((prev) => ({ ...prev, completedFilter: val }))
-        }
+        selectedValue={completedFilter}
+        onSelect={(val) => {
+          setCompletedFilter(val);
+          persistPrefs({ completedFilter: val });
+        }}
         onClose={() => setCompletedFilterOpen(false)}
       />
 
@@ -1003,7 +877,7 @@ export const DepartmentTrackerScreen: React.FC<
         }
         onSelect={(val) => {
           if (statusPickerTarget) {
-            handleSetTaskStatus(
+            void handleSetTaskStatus(
               statusPickerTarget.secId,
               statusPickerTarget.task.id,
               val === 'completed',

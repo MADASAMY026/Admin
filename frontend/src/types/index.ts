@@ -14,26 +14,31 @@ export type ViewportCategory = 'mobile' | 'tablet' | 'desktop';
  * ========================================================= */
 export type DomainHeadStatusFilter = 'all' | 'verified' | 'not-verified';
 
-export interface DomainHeadTask {
-  id: string;
-  name: string;
-  section: string;
-  completedAt: string;
-  verified: boolean;
-  verifiedAt: string | null;
-}
+export type TaskVerificationState =
+  | 'NOT_COMPLETED'
+  | 'COMPLETED_PENDING_VERIFICATION'
+  | 'VERIFIED';
 
-export interface DomainHeadDepartment {
+export interface UnifiedTask {
   id: string;
-  name: string;
-  tasks: DomainHeadTask[];
+  departmentId: Exclude<PortalId, 'domain-head'>;
+  departmentName: string;
+  staffName: string;
+  sectionId: string;
+  sectionTitle: string;
+  title: string;
+  tag: TaskTag;
+  completed: boolean;
+  verified: boolean;
+  createdAt: string;
+  completedAt: string | null;
+  verifiedAt: string | null;
 }
 
 export interface DomainHeadState {
   activePage: string; // 'overview' or department id
   searchQuery: string;
   statusFilter: DomainHeadStatusFilter;
-  departments: DomainHeadDepartment[];
 }
 
 export interface DomainHeadStats {
@@ -62,6 +67,11 @@ export type SectionIconKey =
 
 export interface TrackerTask {
   id: string;
+  departmentId?: Exclude<PortalId, 'domain-head'>;
+  departmentName?: string;
+  staffName?: string;
+  sectionId?: string;
+  sectionTitle?: string;
   title: string;
   tag: TaskTag;
   completed: boolean;
@@ -104,6 +114,7 @@ export interface TrackerOverallStats {
   total: number;
   completed: number;
   notCompleted: number;
+  pendingVerification: number;
   verified: number;
   bothDone: number;
   activeCount: number;

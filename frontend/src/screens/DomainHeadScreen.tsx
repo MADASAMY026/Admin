@@ -19,23 +19,28 @@ import {
   Clock,
   Menu,
   Search,
+  User,
   X,
 } from 'lucide-react-native';
 import {
-  DomainHeadDepartment,
-  DomainHeadState,
   DomainHeadStats,
   DomainHeadStatusFilter,
-  DomainHeadTask,
   ToastOptions,
   ToastState,
+  UnifiedTask,
 } from '../types';
+import { TRACKER_CONFIGS } from '../data/trackersData';
 import {
-  createDefaultDomainHeadState,
   loadDomainHeadState,
+  loadUnifiedTasks,
+  restoreVerificationSnapshot,
   saveDomainHeadState,
+  subscribeUnifiedTasks,
+  unverifyUnifiedTask,
+  verifyAllInDepartment,
+  verifyUnifiedTask,
 } from '../services/storage';
-import { formatNowTime } from '../utils/formatters';
+import { formatFullTime } from '../utils/formatters';
 import { useResponsive } from '../hooks/useResponsive';
 import { CircularProgressRing } from '../components/CircularProgressRing';
 import { SelectModal, SelectOption } from '../components/SelectModal';
@@ -47,11 +52,11 @@ interface DomainHeadScreenProps {
 
 const STATUS_OPTIONS: SelectOption[] = [
   { label: 'All status', value: 'all' },
+  { label: 'Pending Verification', value: 'not-verified' },
   { label: 'Verified', value: 'verified' },
-  { label: 'Not Verified', value: 'not-verified' },
 ];
 
-function getTotalsForTasks(tasks: DomainHeadTask[]): DomainHeadStats {
+function getTotalsForSubmittedTasks(tasks: UnifiedTask[]): DomainHeadStats {
   const total = tasks.length;
   const verified = tasks.filter((t) => t.verified).length;
   const notVerified = total - verified;
@@ -63,7 +68,11 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
   onOpenPortalDrawer,
 }) => {
   const { isMobile, isDesktop } = useResponsive();
-  const [state, setState] = useState<DomainHeadState>(createDefaultDomainHeadState);
+  const [allTasks, setAllTasks] = useState<UnifiedTask[]>([]);
+  const [activePage, setActivePage] = useState<string>('overview');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] =
+    useState<DomainHeadStatusFilter>('all');
   const [loading, setLoading] = useState(true);
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
   const [filterModalOpen, setFilterModalOpen] = useState(false);
@@ -77,14 +86,24 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    loadDomainHeadState().then((loaded) => {
-      if (mounted) {
-        setState(loaded);
+    Promise.all([loadUnifiedTasks(), loadDomainHeadState()]).then(
+      ([tasks, prefs]) => {
+        if (!mounted) return;
+        setAllTasks(tasks);
+        setActivePage(prefs.activePage);
         setLoading(false);
+      },
+    );
+
+    const unsubscribe = subscribeUnifiedTasks((nextTasks) => {
+      if (mounted) {
+        setAllTasks(nextTasks);
       }
     });
+
     return () => {
       mounted = false;
+      unsubscribe();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -109,214 +128,133 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
     setToast((prev) => ({ ...prev, visible: false }));
   }, []);
 
-  const updateAndSave = useCallback(
-    (updater: (prev: DomainHeadState) => DomainHeadState) => {
-      setState((prev) => {
-        const next = updater(prev);
-        void saveDomainHeadState(next);
-        return next;
-      });
-    },
-    [],
+  // Only completed tasks submitted by staff appear in Domain Head verification
+  const submittedTasks = useMemo(
+    () => allTasks.filter((t) => t.completed),
+    [allTasks],
   );
 
-  const isOverview = state.activePage === 'overview';
-  const currentDept = useMemo<DomainHeadDepartment | undefined>(
+  const departments = useMemo(
+    () =>
+      TRACKER_CONFIGS.map((cfg) => ({
+        id: cfg.id,
+        name: cfg.name,
+        staffName: cfg.staffMember || cfg.name,
+        tasks: submittedTasks.filter((t) => t.departmentId === cfg.id),
+      })),
+    [submittedTasks],
+  );
+
+  const isOverview = activePage === 'overview';
+  const currentDept = useMemo(
     () =>
       isOverview
         ? undefined
-        : state.departments.find((d) => d.id === state.activePage),
-    [isOverview, state.activePage, state.departments],
+        : departments.find((d) => d.id === activePage),
+    [isOverview, activePage, departments],
   );
 
   const globalTotals = useMemo(
-    () => getTotalsForTasks(state.departments.flatMap((d) => d.tasks)),
-    [state.departments],
+    () => getTotalsForSubmittedTasks(submittedTasks),
+    [submittedTasks],
   );
 
   const activeStats = useMemo(
     () =>
       isOverview
         ? globalTotals
-        : getTotalsForTasks(currentDept ? currentDept.tasks : []),
+        : getTotalsForSubmittedTasks(currentDept ? currentDept.tasks : []),
     [isOverview, globalTotals, currentDept],
   );
 
   const taskMatchesFilters = useCallback(
-    (task: DomainHeadTask) => {
-      const q = state.searchQuery.trim().toLowerCase();
+    (task: UnifiedTask) => {
+      const q = searchQuery.trim().toLowerCase();
       const matchesQuery =
         !q ||
-        task.name.toLowerCase().includes(q) ||
-        task.section.toLowerCase().includes(q);
+        task.title.toLowerCase().includes(q) ||
+        task.sectionTitle.toLowerCase().includes(q) ||
+        task.staffName.toLowerCase().includes(q) ||
+        task.departmentName.toLowerCase().includes(q);
       const matchesStatus =
-        state.statusFilter === 'all' ||
-        (state.statusFilter === 'verified' && task.verified) ||
-        (state.statusFilter === 'not-verified' && !task.verified);
+        statusFilter === 'all' ||
+        (statusFilter === 'verified' && task.verified) ||
+        (statusFilter === 'not-verified' && !task.verified);
       return matchesQuery && matchesStatus;
     },
-    [state.searchQuery, state.statusFilter],
+    [searchQuery, statusFilter],
   );
 
-  const selectPage = useCallback(
-    (pageId: string) => {
-      updateAndSave((prev) => ({ ...prev, activePage: pageId }));
-      setDeptDrawerOpen(false);
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
-    },
-    [updateAndSave],
-  );
-
-  const resetFilters = useCallback(() => {
-    setState((prev) => ({ ...prev, searchQuery: '', statusFilter: 'all' }));
+  const selectPage = useCallback((pageId: string) => {
+    setActivePage(pageId);
+    void saveDomainHeadState({
+      activePage: pageId,
+      searchQuery: '',
+      statusFilter: 'all',
+    });
+    setDeptDrawerOpen(false);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
 
-  const toggleVerifyTask = useCallback(
-    (deptId: string, taskId: string) => {
-      let toastMsg = '';
-      let dotColor = '#0a8754';
-      let prevVerified = false;
-      let prevVerifiedAt: string | null = null;
+  const resetFilters = useCallback(() => {
+    setSearchQuery('');
+    setStatusFilter('all');
+  }, []);
 
-      updateAndSave((prev) => {
-        const nextDepts = prev.departments.map((d) => {
-          if (d.id !== deptId) return d;
-          return {
-            ...d,
-            tasks: d.tasks.map((t) => {
-              if (t.id !== taskId) return t;
-              prevVerified = t.verified;
-              prevVerifiedAt = t.verifiedAt;
-              const nextVerified = !t.verified;
-              const nextVerifiedAt = nextVerified ? formatNowTime() : null;
-              toastMsg = nextVerified
-                ? `Verified "${t.name}"`
-                : `Marked "${t.name}" Not Verified`;
-              dotColor = nextVerified ? '#0a8754' : '#c26a0a';
-              return {
-                ...t,
-                verified: nextVerified,
-                verifiedAt: nextVerifiedAt,
-              };
-            }),
-          };
-        });
-        return { ...prev, departments: nextDepts };
+  const handleVerifyTask = useCallback(
+    async (task: UnifiedTask) => {
+      if (task.verified) return; // Prevent duplicate verification
+      const { updated } = await verifyUnifiedTask(task.id);
+      if (!updated) return;
+
+      showToast(`Verified "${task.title}"`, {
+        dotColor: '#0a8754',
+        onUndo: () => {
+          void unverifyUnifiedTask(task.id);
+        },
       });
-
-      if (toastMsg) {
-        showToast(toastMsg, {
-          dotColor,
-          onUndo: () => {
-            updateAndSave((prev) => ({
-              ...prev,
-              departments: prev.departments.map((d) =>
-                d.id !== deptId
-                  ? d
-                  : {
-                      ...d,
-                      tasks: d.tasks.map((t) =>
-                        t.id !== taskId
-                          ? t
-                          : {
-                              ...t,
-                              verified: prevVerified,
-                              verifiedAt: prevVerifiedAt,
-                            },
-                      ),
-                    },
-              ),
-            }));
-          },
-        });
-      }
     },
-    [updateAndSave, showToast],
+    [showToast],
   );
 
-  const verifyAllInDept = useCallback(
-    (deptId: string) => {
-      const dept = state.departments.find((d) => d.id === deptId);
-      if (!dept) return;
-      const targets = dept.tasks.filter(
-        (t) => !t.verified && taskMatchesFilters(t),
-      );
-      if (targets.length === 0) return;
-
-      const snapshot = targets.map((t) => ({
-        id: t.id,
-        verified: t.verified,
-        verifiedAt: t.verifiedAt,
-      }));
-      const now = formatNowTime();
-      const targetIds = new Set(targets.map((t) => t.id));
-
-      updateAndSave((prev) => ({
-        ...prev,
-        departments: prev.departments.map((d) =>
-          d.id !== deptId
-            ? d
-            : {
-                ...d,
-                tasks: d.tasks.map((t) =>
-                  targetIds.has(t.id)
-                    ? { ...t, verified: true, verifiedAt: now }
-                    : t,
-                ),
-              },
-        ),
-      }));
+  const handleVerifyAllInDept = useCallback(
+    async (deptId: string, deptName: string, eligibleIds: Set<string>) => {
+      const verifiedIds = await verifyAllInDepartment(deptId, eligibleIds);
+      if (verifiedIds.length === 0) return;
 
       showToast(
-        `Verified ${targets.length} ${targets.length === 1 ? 'task' : 'tasks'} in ${dept.name}`,
+        `Verified ${verifiedIds.length} ${
+          verifiedIds.length === 1 ? 'task' : 'tasks'
+        } in ${deptName}`,
         {
           dotColor: '#0a8754',
           onUndo: () => {
-            const snapMap = new Map(snapshot.map((s) => [s.id, s]));
-            updateAndSave((prev) => ({
-              ...prev,
-              departments: prev.departments.map((d) =>
-                d.id !== deptId
-                  ? d
-                  : {
-                      ...d,
-                      tasks: d.tasks.map((t) => {
-                        const s = snapMap.get(t.id);
-                        return s
-                          ? {
-                              ...t,
-                              verified: s.verified,
-                              verifiedAt: s.verifiedAt,
-                            }
-                          : t;
-                      }),
-                    },
-              ),
-            }));
+            void restoreVerificationSnapshot(verifiedIds);
           },
         },
       );
     },
-    [state.departments, taskMatchesFilters, updateAndSave, showToast],
+    [showToast],
   );
 
   const filteredOverviewDepts = useMemo(() => {
-    const q = state.searchQuery.trim().toLowerCase();
-    const hasFilter = Boolean(q) || state.statusFilter !== 'all';
+    const q = searchQuery.trim().toLowerCase();
+    const hasFilter = Boolean(q) || statusFilter !== 'all';
 
-    return state.departments
+    return departments
       .map((dept) => {
         const deptNameMatch = !q || dept.name.toLowerCase().includes(q);
         const matchingTasks = dept.tasks.filter((t) => {
           const tQuery =
             !q ||
             deptNameMatch ||
-            t.name.toLowerCase().includes(q) ||
-            t.section.toLowerCase().includes(q);
+            t.title.toLowerCase().includes(q) ||
+            t.sectionTitle.toLowerCase().includes(q) ||
+            t.staffName.toLowerCase().includes(q);
           const tStatus =
-            state.statusFilter === 'all' ||
-            (state.statusFilter === 'verified' && t.verified) ||
-            (state.statusFilter === 'not-verified' && !t.verified);
+            statusFilter === 'all' ||
+            (statusFilter === 'verified' && t.verified) ||
+            (statusFilter === 'not-verified' && !t.verified);
           return tQuery && tStatus;
         });
 
@@ -326,42 +264,36 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
           ? dept.tasks
               .filter(
                 (t) =>
-                  t.name.toLowerCase().includes(q) ||
-                  t.section.toLowerCase().includes(q),
+                  t.title.toLowerCase().includes(q) ||
+                  t.sectionTitle.toLowerCase().includes(q),
               )
               .slice(0, 3)
           : [];
 
         return {
           dept,
-          stats: getTotalsForTasks(dept.tasks),
+          stats: getTotalsForSubmittedTasks(dept.tasks),
           chips,
         };
       })
-      .filter(
-        (
-          item,
-        ): item is {
-          dept: DomainHeadDepartment;
-          stats: DomainHeadStats;
-          chips: DomainHeadTask[];
-        } => item !== null,
-      );
-  }, [state.departments, state.searchQuery, state.statusFilter]);
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [departments, searchQuery, statusFilter]);
 
   const filteredDeptTasks = useMemo(
     () => (currentDept ? currentDept.tasks.filter(taskMatchesFilters) : []),
     [currentDept, taskMatchesFilters],
   );
 
-  const unverifiedInDeptView = useMemo(
-    () => filteredDeptTasks.filter((t) => !t.verified).length,
+  const eligiblePendingIds = useMemo(
+    () =>
+      new Set(
+        filteredDeptTasks.filter((t) => !t.verified).map((t) => t.id),
+      ),
     [filteredDeptTasks],
   );
 
   const statusFilterLabel =
-    STATUS_OPTIONS.find((o) => o.value === state.statusFilter)?.label ||
-    'All status';
+    STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label || 'All status';
 
   if (loading) {
     return (
@@ -429,9 +361,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
           {/* Page Header & Controls */}
           <View
             className={`gap-3 mb-5 ${
-              isDesktop
-                ? 'flex-row items-center justify-between'
-                : 'flex-col'
+              isDesktop ? 'flex-row items-center justify-between' : 'flex-col'
             }`}
           >
             <View className="gap-1.5">
@@ -464,19 +394,15 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
               >
                 <Search size={16} color="#64748b" />
                 <TextInput
-                  value={state.searchQuery}
-                  onChangeText={(val) =>
-                    setState((prev) => ({ ...prev, searchQuery: val }))
-                  }
-                  placeholder="Search tasks or responsibilities..."
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search tasks or staff..."
                   placeholderTextColor="#94a3b8"
                   className="flex-1 ml-2 text-[13.5px] text-slate-900 outline-none"
                 />
-                {state.searchQuery.length > 0 ? (
+                {searchQuery.length > 0 ? (
                   <Pressable
-                    onPress={() =>
-                      setState((prev) => ({ ...prev, searchQuery: '' }))
-                    }
+                    onPress={() => setSearchQuery('')}
                     className="p-1 rounded-full bg-slate-100"
                     accessibilityLabel="Clear search"
                   >
@@ -487,7 +413,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
 
               <Pressable
                 onPress={() => setFilterModalOpen(true)}
-                className="h-11 px-3.5 bg-white border border-slate-200 rounded-xl flex-row items-center justify-between gap-2 active:bg-slate-50 min-w-[148px]"
+                className="h-11 px-3.5 bg-white border border-slate-200 rounded-xl flex-row items-center justify-between gap-2 active:bg-slate-50 min-w-[165px]"
                 accessibilityLabel="Filter by status"
               >
                 <Text className="text-[13.5px] font-semibold text-slate-700">
@@ -499,11 +425,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
           </View>
 
           {/* 3 KPI Stat Cards */}
-          <View
-            className={`gap-3 mb-5 ${
-              isMobile ? 'flex-col' : 'flex-row'
-            }`}
-          >
+          <View className={`gap-3 mb-5 ${isMobile ? 'flex-col' : 'flex-row'}`}>
             {/* Card 1: Total Verifications */}
             <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between shadow-sm">
               <View className="gap-0.5 flex-1 pr-2">
@@ -515,10 +437,10 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 </Text>
                 <Text className="text-xs font-medium text-slate-500">
                   {isOverview
-                    ? `Across ${state.departments.length} departments`
-                    : `${activeStats.total} ${
+                    ? `Across ${departments.length} departments`
+                    : `${activeStats.total} submitted ${
                         activeStats.total === 1 ? 'task' : 'tasks'
-                      } in department`}
+                      }`}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-maroon-soft border border-maroon-border items-center justify-center">
@@ -541,9 +463,11 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   </Text>
                 </View>
                 <Text className="text-xs font-medium text-slate-500">
-                  {activeStats.notVerified === 0
-                    ? 'All tasks verified!'
-                    : `${activeStats.notVerified} remaining`}
+                  {activeStats.total === 0
+                    ? 'Awaiting staff submissions'
+                    : activeStats.notVerified === 0
+                      ? 'All tasks verified!'
+                      : `${activeStats.notVerified} pending`}
                 </Text>
               </View>
               <CircularProgressRing pct={activeStats.pct} />
@@ -561,7 +485,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 <Text className="text-xs font-medium text-slate-500">
                   {activeStats.notVerified === 0
                     ? 'All caught up'
-                    : 'Action pending'}
+                    : 'Pending verification'}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-brandAmber-soft border border-brandAmber-border items-center justify-center">
@@ -613,9 +537,14 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   >
                     <View className="flex-1 min-w-0 gap-2">
                       <View className="flex-row items-center justify-between gap-2">
-                        <Text className="text-[15px] font-bold text-slate-900 flex-1">
-                          {dept.name}
-                        </Text>
+                        <View className="flex-1 min-w-0">
+                          <Text className="text-[15px] font-bold text-slate-900">
+                            {dept.name}
+                          </Text>
+                          <Text className="text-xs text-slate-500">
+                            {dept.staffName}
+                          </Text>
+                        </View>
                         <Text className="text-xs font-bold text-slate-500">
                           {stats.verified}/{stats.total}
                         </Text>
@@ -641,7 +570,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                               className="px-2 py-0.5 rounded-md bg-maroon-soft border border-maroon-border"
                             >
                               <Text className="text-[11px] font-semibold text-maroon">
-                                {c.name}
+                                {c.title}
                               </Text>
                             </View>
                           ))}
@@ -665,32 +594,41 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                     </Text>
                     <View
                       className={`px-2.5 py-0.5 rounded-full border ${
-                        activeStats.notVerified === 0
+                        activeStats.total > 0 && activeStats.notVerified === 0
                           ? 'bg-verified-soft border-verified-border'
                           : 'bg-amber-50 border-amber-200'
                       }`}
                     >
                       <Text
                         className={`text-[11.5px] font-bold ${
+                          activeStats.total > 0 &&
                           activeStats.notVerified === 0
                             ? 'text-verified'
                             : 'text-brandAmber'
                         }`}
                       >
-                        {activeStats.notVerified === 0
-                          ? 'All Verified'
-                          : `${activeStats.verified} of ${activeStats.total} Verified`}
+                        {activeStats.total === 0
+                          ? '0 Submitted'
+                          : activeStats.notVerified === 0
+                            ? 'All Verified'
+                            : `${activeStats.verified} of ${activeStats.total} Verified`}
                       </Text>
                     </View>
                   </View>
                   <Text className="text-[12.5px] text-slate-500 mt-0.5">
-                    Completed tasks submitted for verification
+                    Completed tasks submitted by {currentDept.staffName}
                   </Text>
                 </View>
 
-                {unverifiedInDeptView > 0 ? (
+                {eligiblePendingIds.size > 0 ? (
                   <Pressable
-                    onPress={() => verifyAllInDept(currentDept.id)}
+                    onPress={() =>
+                      void handleVerifyAllInDept(
+                        currentDept.id,
+                        currentDept.name,
+                        eligiblePendingIds,
+                      )
+                    }
                     className="px-3.5 py-2.5 rounded-xl bg-verified flex-row items-center gap-1.5 active:opacity-85"
                   >
                     <CheckCheck size={15} color="#ffffff" />
@@ -705,23 +643,28 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
               {filteredDeptTasks.length === 0 ? (
                 <View className="p-8 items-center">
                   <View className="w-12 h-12 rounded-2xl bg-slate-100 items-center justify-center mb-3">
-                    <Search size={22} color="#64748b" />
+                    <ClipboardCheck size={22} color="#64748b" />
                   </View>
                   <Text className="text-base font-bold text-slate-900 mb-1">
-                    No matching tasks found
+                    {currentDept.tasks.length === 0
+                      ? 'No completed tasks submitted yet'
+                      : 'No matching tasks found'}
                   </Text>
                   <Text className="text-[13px] text-slate-500 text-center mb-4">
-                    No tasks in {currentDept.name} match your current search or
-                    filter.
+                    {currentDept.tasks.length === 0
+                      ? `Tasks marked Completed in ${currentDept.name} will automatically appear here for verification.`
+                      : `No submitted tasks in ${currentDept.name} match your current search or filter.`}
                   </Text>
-                  <Pressable
-                    onPress={resetFilters}
-                    className="px-4 py-2.5 rounded-xl bg-maroon active:opacity-85"
-                  >
-                    <Text className="text-white text-xs font-bold">
-                      Reset filters
-                    </Text>
-                  </Pressable>
+                  {currentDept.tasks.length > 0 ? (
+                    <Pressable
+                      onPress={resetFilters}
+                      className="px-4 py-2.5 rounded-xl bg-maroon active:opacity-85"
+                    >
+                      <Text className="text-white text-xs font-bold">
+                        Reset filters
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : (
                 filteredDeptTasks.map((task, idx) => (
@@ -739,58 +682,61 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   >
                     <View className="flex-1 min-w-0 gap-1.5">
                       <Text className="text-[14.5px] font-bold text-slate-900">
-                        {task.name}
+                        {task.title}
                       </Text>
 
                       <View className="flex-row items-center flex-wrap gap-2">
                         <View className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
                           <Text className="text-[11px] font-semibold text-slate-600">
-                            {task.section}
+                            {task.departmentName} • {task.sectionTitle}
                           </Text>
                         </View>
 
                         <View className="flex-row items-center gap-1">
-                          <Check size={12} color="#0a8754" strokeWidth={2.8} />
-                          <Text className="text-[11.5px] font-semibold text-verified">
-                            Completed by staff
+                          <User size={12} color="#475569" />
+                          <Text className="text-[11.5px] font-semibold text-slate-700">
+                            {task.staffName}
                           </Text>
                         </View>
 
                         <Text className="text-[11.5px] text-slate-500">
-                          {task.completedAt}
+                          Completed: {formatFullTime(task.completedAt)}
                         </Text>
 
                         {task.verified && task.verifiedAt ? (
                           <View className="px-2 py-0.5 rounded-md bg-verified-soft border border-verified-border">
                             <Text className="text-[11px] font-semibold text-verified">
-                              Verified • {task.verifiedAt}
+                              Verified • {formatFullTime(task.verifiedAt)}
                             </Text>
                           </View>
-                        ) : null}
+                        ) : (
+                          <View className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200">
+                            <Text className="text-[11px] font-semibold text-amber-700">
+                              Completed – Pending Verification
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
 
-                    <Pressable
-                      onPress={() => toggleVerifyTask(currentDept.id, task.id)}
-                      className={`px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border ${
-                        task.verified
-                          ? 'bg-verified-soft border-verified-border active:opacity-80'
-                          : 'bg-maroon border-maroon active:opacity-85'
-                      }`}
-                    >
-                      <Check
-                        size={15}
-                        color={task.verified ? '#0a8754' : '#ffffff'}
-                        strokeWidth={2.6}
-                      />
-                      <Text
-                        className={`text-xs font-bold ${
-                          task.verified ? 'text-verified' : 'text-white'
-                        }`}
+                    {task.verified ? (
+                      <View className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-verified-soft border-verified-border">
+                        <Check size={15} color="#0a8754" strokeWidth={2.6} />
+                        <Text className="text-xs font-bold text-verified">
+                          Verified
+                        </Text>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => void handleVerifyTask(task)}
+                        className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-maroon border-maroon active:opacity-85"
                       >
-                        {task.verified ? 'Verified' : 'Verify'}
-                      </Text>
-                    </Pressable>
+                        <Check size={15} color="#ffffff" strokeWidth={2.6} />
+                        <Text className="text-xs font-bold text-white">
+                          Verify
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
                 ))
               )}
@@ -842,8 +788,8 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   name: 'Overview',
                   ratio: `${globalTotals.verified}/${globalTotals.total}`,
                 },
-                ...state.departments.map((d) => {
-                  const st = getTotalsForTasks(d.tasks);
+                ...departments.map((d) => {
+                  const st = getTotalsForSubmittedTasks(d.tasks);
                   return {
                     id: d.id,
                     name: d.name,
@@ -851,7 +797,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   };
                 }),
               ].map((item) => {
-                const active = state.activePage === item.id;
+                const active = activePage === item.id;
                 return (
                   <Pressable
                     key={item.id}
@@ -902,13 +848,8 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
         visible={filterModalOpen}
         title="Filter by Verification Status"
         options={STATUS_OPTIONS}
-        selectedValue={state.statusFilter}
-        onSelect={(val) =>
-          setState((prev) => ({
-            ...prev,
-            statusFilter: val as DomainHeadStatusFilter,
-          }))
-        }
+        selectedValue={statusFilter}
+        onSelect={(val) => setStatusFilter(val as DomainHeadStatusFilter)}
         onClose={() => setFilterModalOpen(false)}
         accentColor="#7b0323"
       />

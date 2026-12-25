@@ -37,7 +37,6 @@ interface SectionTasksModalProps {
   stats: TrackerSectionStats;
   onClose: () => void;
   onSetStatus: (secId: string, taskId: string, completed: boolean) => void;
-  onToggleVerified: (secId: string, taskId: string) => void;
   onRemoveTask: (secId: string, taskId: string) => void;
   onRenameTask: (secId: string, taskId: string, nextTitle: string) => void;
   onQuickAssign: (secId: string, title: string) => void;
@@ -52,7 +51,6 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
   stats,
   onClose,
   onSetStatus,
-  onToggleVerified,
   onRemoveTask,
   onRenameTask,
   onQuickAssign,
@@ -296,36 +294,40 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                         />
                       </Pressable>
 
-                      <Pressable
-                        onPress={() => onToggleVerified(section.id, task.id)}
+                      <View
                         className={`flex-1 h-10 px-3 rounded-xl border flex-row items-center justify-center gap-1.5 ${
                           task.verified
-                            ? 'bg-violet-50 border-violet-300'
+                            ? 'bg-emerald-50 border-emerald-300'
                             : task.completed
-                              ? 'bg-maroon-soft border-maroon-border'
+                              ? 'bg-amber-50 border-amber-200'
                               : 'bg-slate-50 border-slate-200'
                         }`}
                       >
                         {task.verified ? (
-                          <Check size={14} color="#7c3aed" strokeWidth={2.6} />
+                          <Check size={14} color="#047857" strokeWidth={2.6} />
                         ) : (
                           <Clock
                             size={14}
-                            color={task.completed ? '#7b0323' : '#64748b'}
+                            color={task.completed ? '#b45309' : '#64748b'}
                           />
                         )}
                         <Text
+                          numberOfLines={1}
                           className={`text-xs font-bold ${
                             task.verified
-                              ? 'text-violet-700'
+                              ? 'text-emerald-700'
                               : task.completed
-                                ? 'text-maroon'
-                                : 'text-slate-600'
+                                ? 'text-amber-700'
+                                : 'text-slate-500'
                           }`}
                         >
-                          {task.verified ? 'Verified' : 'Pending Verification'}
+                          {task.verified
+                            ? 'Verified'
+                            : task.completed
+                              ? 'Pending Verification'
+                              : 'Awaiting Completion'}
                         </Text>
-                      </Pressable>
+                      </View>
                     </View>
                   </View>
                 );
