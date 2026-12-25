@@ -266,8 +266,26 @@ export async function loadUnifiedTasks(): Promise<UnifiedTask[]> {
     if (raw) {
       const parsed = JSON.parse(raw) as UnifiedTask[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        memoryTasks = parsed;
-        return parsed;
+        const staffByDept = new Map(
+          TRACKER_CONFIGS.map((c) => [c.id, c.staffMember || c.name]),
+        );
+        let changed = false;
+        const normalized = parsed.map((t) => {
+          const expectedStaff = staffByDept.get(t.departmentId);
+          if (expectedStaff && t.staffName !== expectedStaff) {
+            changed = true;
+            return { ...t, staffName: expectedStaff };
+          }
+          return t;
+        });
+        memoryTasks = normalized;
+        if (changed) {
+          void AsyncStorage.setItem(
+            UNIFIED_TASKS_KEY,
+            JSON.stringify(normalized),
+          );
+        }
+        return normalized;
       }
     }
   } catch {
