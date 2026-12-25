@@ -365,52 +365,104 @@ export const DepartmentTrackerScreen: React.FC<
         <View className="w-full max-w-[960px] mx-auto px-4 sm:px-6 pt-4 sm:pt-5 gap-4">
           {/* 1. HEADER CARD */}
           <View className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-sm gap-4">
-            <View className="flex-row items-center gap-3">
-              {!isDesktop && onOpenPortalDrawer ? (
-                <Pressable
-                  onPress={onOpenPortalDrawer}
-                  className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
-                  accessibilityLabel="Open portal switcher"
-                >
-                  <Menu size={19} color="#0f172a" />
-                </Pressable>
-              ) : null}
+            {isMobile ? (
+              <View className="gap-3">
+                <View className="flex-row items-center justify-between gap-2">
+                  {onOpenPortalDrawer ? (
+                    <Pressable
+                      onPress={onOpenPortalDrawer}
+                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100"
+                      accessibilityLabel="Open portal switcher"
+                    >
+                      <Menu size={19} color="#0f172a" />
+                    </Pressable>
+                  ) : (
+                    <View />
+                  )}
 
-              <View className="w-11 h-11 rounded-2xl bg-maroon-soft border border-maroon-border items-center justify-center shrink-0">
-                <SectionIcon name={config.icon} size={22} color="#7b0323" />
-              </View>
+                  <LanguageSelector />
+                </View>
 
-              <View className="flex-1 min-w-0">
-                <Text
-                  numberOfLines={2}
-                  className="text-[19px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
-                >
-                  {config.name}
-                </Text>
-                {config.staffMember || config.peakSeason ? (
-                  <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
-                    {config.staffMember ? (
-                      <View className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200">
-                        <Text className="text-[11px] font-bold text-slate-700">
-                          {config.staffMember}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {config.peakSeason ? (
-                      <View className="px-2.5 py-0.5 rounded-full bg-maroon-soft border border-maroon-border">
-                        <Text className="text-[11px] font-bold text-maroon">
-                          {t.scholarshipPeak}: {config.peakSeason}
-                        </Text>
+                <View className="flex-row items-start gap-3">
+                  <View className="w-11 h-11 rounded-2xl bg-maroon-soft border border-maroon-border items-center justify-center shrink-0">
+                    <SectionIcon name={config.icon} size={22} color="#7b0323" />
+                  </View>
+
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-[18px] font-extrabold text-slate-900 tracking-tight">
+                      {config.name}
+                    </Text>
+                    {config.staffMember || config.peakSeason ? (
+                      <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+                        {config.staffMember ? (
+                          <View className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 max-w-full">
+                            <Text className="text-[11px] font-bold text-slate-700">
+                              {config.staffMember}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {config.peakSeason ? (
+                          <View className="px-2.5 py-0.5 rounded-full bg-maroon-soft border border-maroon-border max-w-full">
+                            <Text className="text-[11px] font-bold text-maroon">
+                              {t.scholarshipPeak}: {config.peakSeason}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     ) : null}
                   </View>
-                ) : null}
+                </View>
               </View>
+            ) : (
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                  {!isDesktop && onOpenPortalDrawer ? (
+                    <Pressable
+                      onPress={onOpenPortalDrawer}
+                      className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
+                      accessibilityLabel="Open portal switcher"
+                    >
+                      <Menu size={19} color="#0f172a" />
+                    </Pressable>
+                  ) : null}
 
-              <View className="shrink-0">
-                <LanguageSelector />
+                  <View className="w-11 h-11 rounded-2xl bg-maroon-soft border border-maroon-border items-center justify-center shrink-0">
+                    <SectionIcon name={config.icon} size={22} color="#7b0323" />
+                  </View>
+
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      numberOfLines={2}
+                      className="text-[19px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
+                    >
+                      {config.name}
+                    </Text>
+                    {config.staffMember || config.peakSeason ? (
+                      <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+                        {config.staffMember ? (
+                          <View className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200">
+                            <Text className="text-[11px] font-bold text-slate-700">
+                              {config.staffMember}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {config.peakSeason ? (
+                          <View className="px-2.5 py-0.5 rounded-full bg-maroon-soft border border-maroon-border">
+                            <Text className="text-[11px] font-bold text-maroon">
+                              {t.scholarshipPeak}: {config.peakSeason}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View className="shrink-0">
+                  <LanguageSelector />
+                </View>
               </View>
-            </View>
+            )}
 
             {/* 5 KPI Counters: Total, Completed, Not Completed, Pending Verification, Verified */}
             <View className="flex-row flex-wrap gap-2.5">
