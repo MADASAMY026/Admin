@@ -515,7 +515,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 </Text>
                 <Text className="text-xs font-medium text-slate-500">
                   {isOverview
-                    ? 'Across 7 departments'
+                    ? `Across ${state.departments.length} departments`
                     : `${activeStats.total} ${
                         activeStats.total === 1 ? 'task' : 'tasks'
                       } in department`}

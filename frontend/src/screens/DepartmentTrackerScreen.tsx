@@ -501,12 +501,32 @@ export const DepartmentTrackerScreen: React.FC<
                 <SectionIcon name={config.icon} size={22} color="#7b0323" />
               </View>
 
-              <Text
-                numberOfLines={2}
-                className="text-[19px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight flex-1 min-w-0"
-              >
-                {config.name}
-              </Text>
+              <View className="flex-1 min-w-0">
+                <Text
+                  numberOfLines={2}
+                  className="text-[19px] sm:text-[20px] font-extrabold text-slate-900 tracking-tight"
+                >
+                  {config.name}
+                </Text>
+                {config.staffMember || config.peakSeason ? (
+                  <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+                    {config.staffMember ? (
+                      <View className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200">
+                        <Text className="text-[11px] font-bold text-slate-700">
+                          {config.staffMember}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {config.peakSeason ? (
+                      <View className="px-2.5 py-0.5 rounded-full bg-maroon-soft border border-maroon-border">
+                        <Text className="text-[11px] font-bold text-maroon">
+                          Scholarship Peak: {config.peakSeason}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             </View>
 
             {/* 4 KPI Counters (2x2 on mobile, 4-column on tablet/desktop) */}

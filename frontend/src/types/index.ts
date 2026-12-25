@@ -3,8 +3,7 @@ export type PortalId =
   | 'student-affairs'
   | 'receptionist'
   | 'cashier'
-  | 'pro-daily'
-  | 'pro-scholarships'
+  | 'pro'
   | 'principals-pa'
   | 'stationery';
 
@@ -86,6 +85,8 @@ export interface TrackerConfig {
   name: string;
   shortName: string;
   subtitle: string;
+  staffMember?: string;
+  peakSeason?: string;
   storageKey: string;
   icon: SectionIconKey;
   showSectionCodeBadge: boolean;

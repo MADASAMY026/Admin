@@ -25,13 +25,15 @@ function deepClone<T>(obj: T): T {
 export async function loadActivePortal(): Promise<PortalId> {
   try {
     const raw = await AsyncStorage.getItem(ACTIVE_PORTAL_KEY);
+    if (raw === 'pro-daily' || raw === 'pro-scholarships') {
+      return 'pro';
+    }
     if (
       raw === 'domain-head' ||
       raw === 'student-affairs' ||
       raw === 'receptionist' ||
       raw === 'cashier' ||
-      raw === 'pro-daily' ||
-      raw === 'pro-scholarships' ||
+      raw === 'pro' ||
       raw === 'principals-pa' ||
       raw === 'stationery'
     ) {
@@ -68,11 +70,69 @@ export async function loadDomainHeadState(): Promise<DomainHeadState> {
     const raw = await AsyncStorage.getItem(DOMAIN_HEAD_STORAGE_KEY);
     if (!raw) return createDefaultDomainHeadState();
     const parsed = JSON.parse(raw) as Partial<DomainHeadState>;
-    if (
-      !parsed ||
-      !Array.isArray(parsed.departments) ||
-      parsed.departments.length !== INITIAL_DOMAIN_HEAD_DEPARTMENTS.length
-    ) {
+    if (!parsed || !Array.isArray(parsed.departments)) {
+      return createDefaultDomainHeadState();
+    }
+
+    // Migrate legacy 7-department state (pro-daily + pro-scholarships -> pro)
+    const hasLegacyPro = parsed.departments.some(
+      (d) => d.id === 'pro-daily' || d.id === 'pro-scholarships',
+    );
+    if (hasLegacyPro) {
+      const legacyProTasks = parsed.departments
+        .filter((d) => d.id === 'pro-daily' || d.id === 'pro-scholarships')
+        .flatMap((d) => d.tasks || []);
+
+      const seenIds = new Set<string>();
+      const mergedProTasks = legacyProTasks.filter((t) => {
+        if (seenIds.has(t.id)) return false;
+        seenIds.add(t.id);
+        return true;
+      });
+
+      const migratedDepartments = parsed.departments
+        .filter((d) => d.id !== 'pro-daily' && d.id !== 'pro-scholarships')
+        .map((d) => deepClone(d));
+
+      const cashierIdx = migratedDepartments.findIndex(
+        (d) => d.id === 'cashier',
+      );
+      const unifiedProDept = {
+        id: 'pro',
+        name: 'Public Relations Officer',
+        tasks:
+          mergedProTasks.length > 0
+            ? mergedProTasks
+            : deepClone(
+                INITIAL_DOMAIN_HEAD_DEPARTMENTS.find((d) => d.id === 'pro')
+                  ?.tasks || [],
+              ),
+      };
+      migratedDepartments.splice(
+        cashierIdx >= 0 ? cashierIdx + 1 : migratedDepartments.length,
+        0,
+        unifiedProDept,
+      );
+
+      const nextActivePage =
+        parsed.activePage === 'pro-daily' ||
+        parsed.activePage === 'pro-scholarships'
+          ? 'pro'
+          : typeof parsed.activePage === 'string'
+            ? parsed.activePage
+            : 'overview';
+
+      const migratedState: DomainHeadState = {
+        activePage: nextActivePage,
+        searchQuery: '',
+        statusFilter: 'all',
+        departments: migratedDepartments,
+      };
+      void saveDomainHeadState(migratedState);
+      return migratedState;
+    }
+
+    if (parsed.departments.length !== INITIAL_DOMAIN_HEAD_DEPARTMENTS.length) {
       return createDefaultDomainHeadState();
     }
     return {
@@ -152,10 +212,91 @@ export function createDefaultTrackerState(config: TrackerConfig): TrackerState {
   };
 }
 
+const LEGACY_PRO_SECTION_MAP: Record<string, string> = {
+  daily: 'daily_ops',
+  monthly: 'monthly_seasonal',
+  portal: 'admissions_portals',
+  scholarship_cases: 'scholarships_reimbursements',
+  peak_workload: 'monthly_seasonal',
+};
+
+async function migrateLegacyProTrackerState(
+  config: TrackerConfig,
+): Promise<TrackerState | null> {
+  try {
+    const [dailyRaw, scholRaw] = await Promise.all([
+      AsyncStorage.getItem('publicRelationsOfficerTracker_v2'),
+      AsyncStorage.getItem('proScholarshipsTracker_v1'),
+    ]);
+    if (!dailyRaw && !scholRaw) return null;
+
+    const base = createDefaultTrackerState(config);
+    const titleIndexBySection: Record<string, Map<string, number>> = {};
+    config.sections.forEach((def) => {
+      const m = new Map<string, number>();
+      base.sections[def.id].forEach((t, idx) => {
+        m.set(t.title.trim().toLowerCase(), idx);
+      });
+      titleIndexBySection[def.id] = m;
+    });
+
+    const mergeLegacySections = (rawJson: string | null) => {
+      if (!rawJson) return;
+      try {
+        const parsed = JSON.parse(rawJson) as Partial<TrackerState>;
+        if (!parsed?.sections || typeof parsed.sections !== 'object') return;
+
+        Object.entries(parsed.sections).forEach(([legacySecId, arr]) => {
+          const targetSecId = LEGACY_PRO_SECTION_MAP[legacySecId];
+          if (!targetSecId || !Array.isArray(arr)) return;
+          const targetArr = base.sections[targetSecId];
+          const indexMap = titleIndexBySection[targetSecId];
+
+          arr.forEach((rawTask) => {
+            const clean = sanitizeTask(rawTask, 'Task', 'Added');
+            const key = clean.title.trim().toLowerCase();
+            const existingIdx = indexMap.get(key);
+            if (existingIdx !== undefined) {
+              // Preserve existing completion/verification status & timestamps
+              targetArr[existingIdx] = {
+                ...targetArr[existingIdx],
+                id: clean.id,
+                completed: clean.completed,
+                verified: clean.verified,
+                completedAt: clean.completedAt,
+                verifiedAt: clean.verifiedAt,
+              };
+            } else {
+              indexMap.set(key, targetArr.length);
+              targetArr.push(clean);
+            }
+          });
+        });
+      } catch {
+        // ignore malformed legacy entry
+      }
+    };
+
+    mergeLegacySections(dailyRaw);
+    mergeLegacySections(scholRaw);
+
+    await saveTrackerState(config, base);
+    return base;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadTrackerState(config: TrackerConfig): Promise<TrackerState> {
   try {
     const raw = await AsyncStorage.getItem(config.storageKey);
-    if (!raw) return createDefaultTrackerState(config);
+    if (!raw) {
+      if (config.id === 'pro') {
+        const migrated = await migrateLegacyProTrackerState(config);
+        if (migrated) return migrated;
+      }
+      return createDefaultTrackerState(config);
+    }
 
     const parsed = JSON.parse(raw) as Partial<TrackerState>;
     if (!parsed || !parsed.sections || typeof parsed.sections !== 'object') {

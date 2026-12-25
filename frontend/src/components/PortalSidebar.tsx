@@ -90,7 +90,7 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
 
         {/* Department Trackers Section */}
         <Text className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Staff Trackers (7)
+          Staff Trackers ({TRACKER_CONFIGS.length})
         </Text>
         <View className="gap-1 pb-6">
           {TRACKER_CONFIGS.map((cfg) => {
@@ -111,7 +111,7 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
                   color={isActive ? '#7b0323' : '#64748b'}
                 />
                 <Text
-                  numberOfLines={1}
+                  numberOfLines={2}
                   className={`text-[13.5px] flex-1 ${
                     isActive
                       ? 'font-bold text-maroon'

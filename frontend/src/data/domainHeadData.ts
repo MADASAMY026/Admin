@@ -110,13 +110,13 @@ export const INITIAL_DOMAIN_HEAD_DEPARTMENTS: DomainHeadDepartment[] = [
     ],
   },
   {
-    id: 'pro-daily',
-    name: 'Public Relations Officer (Daily & Approvals)',
+    id: 'pro',
+    name: 'Public Relations Officer',
     tasks: [
       {
         id: 'prod-1',
         name: 'Government schemes',
-        section: 'Daily case review',
+        section: 'Daily Operations & Case Review',
         completedAt: 'Today, 09:25 AM',
         verified: false,
         verifiedAt: null,
@@ -124,7 +124,7 @@ export const INITIAL_DOMAIN_HEAD_DEPARTMENTS: DomainHeadDepartment[] = [
       {
         id: 'prod-2',
         name: 'Nil / No fixed monthly duty',
-        section: 'Monthly and seasonal work',
+        section: 'Monthly & Seasonal Activities',
         completedAt: 'Today, 10:20 AM',
         verified: false,
         verifiedAt: null,
@@ -132,21 +132,15 @@ export const INITIAL_DOMAIN_HEAD_DEPARTMENTS: DomainHeadDepartment[] = [
       {
         id: 'prod-3',
         name: 'UMIS nodal officer',
-        section: 'Portal, admissions and university duties',
+        section: 'Admissions, Portals & Approvals',
         completedAt: 'Today, 11:20 AM',
         verified: false,
         verifiedAt: null,
       },
-    ],
-  },
-  {
-    id: 'pro-scholarships',
-    name: 'PRO — Scholarships & Reimbursements',
-    tasks: [
       {
         id: 'pros-1',
         name: 'Scholarship application verification',
-        section: 'Scholarship duties',
+        section: 'Scholarships & Reimbursements',
         completedAt: 'Today, 09:50 AM',
         verified: false,
         verifiedAt: null,
@@ -154,7 +148,7 @@ export const INITIAL_DOMAIN_HEAD_DEPARTMENTS: DomainHeadDepartment[] = [
       {
         id: 'pros-2',
         name: 'Government reimbursement follow-up',
-        section: 'Reimbursement duties',
+        section: 'Scholarships & Reimbursements',
         completedAt: 'Today, 10:55 AM',
         verified: false,
         verifiedAt: null,
