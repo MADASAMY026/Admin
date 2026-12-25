@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
+  FileText,
   Menu,
   Search,
   X,
@@ -40,6 +41,7 @@ import {
   verifyUnifiedTask,
 } from '../services/storage';
 import { formatFullTime } from '../utils/formatters';
+import { exportDomainHeadOverviewPdf } from '../utils/exportPdf';
 import { useResponsive } from '../hooks/useResponsive';
 import { CircularProgressRing } from '../components/CircularProgressRing';
 import { SelectModal, SelectOption } from '../components/SelectModal';
@@ -235,6 +237,25 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
     [showToast],
   );
 
+  const handleExportPdf = useCallback(() => {
+    const deptSummaries = departments.map((d) => ({
+      ...d,
+      stats: getTotalsForSubmittedTasks(d.tasks),
+    }));
+    const ok = exportDomainHeadOverviewPdf(globalTotals, deptSummaries);
+    if (ok) {
+      showToast('Print / Save as PDF dialog opened', {
+        dotColor: '#7b0323',
+        duration: 3000,
+      });
+    } else {
+      showToast('PDF export is available on Web browsers', {
+        dotColor: '#c26a0a',
+        duration: 3000,
+      });
+    }
+  }, [departments, globalTotals, showToast]);
+
   const filteredOverviewDepts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const hasFilter = Boolean(q) || statusFilter !== 'all';
@@ -338,8 +359,23 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             </Pressable>
           </View>
 
-          <View className="w-9 h-9 rounded-full bg-maroon items-center justify-center shrink-0">
-            <Text className="text-white text-xs font-bold">DH</Text>
+          <View className="flex-row items-center gap-2.5 shrink-0">
+            {isOverview ? (
+              <Pressable
+                onPress={handleExportPdf}
+                className="px-3.5 h-9 rounded-full bg-maroon-soft border border-maroon-border flex-row items-center gap-1.5"
+                accessibilityLabel="Export Overview PDF"
+              >
+                <FileText size={15} color="#7b0323" />
+                <Text className="text-xs font-bold text-maroon">
+                  Export PDF
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <View className="w-9 h-9 rounded-full bg-maroon items-center justify-center shrink-0">
+              <Text className="text-white text-xs font-bold">DH</Text>
+            </View>
           </View>
         </View>
       </View>
