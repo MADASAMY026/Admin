@@ -382,7 +382,7 @@ export const DepartmentTrackerScreen: React.FC<
           ),
         },
       }));
-      showToast('Task renamed', { dotColor: '#2563eb', duration: 2200 });
+      showToast('Task renamed', { dotColor: '#7b0323', duration: 2200 });
     },
     [updateAndSave, showToast],
   );
@@ -410,7 +410,7 @@ export const DepartmentTrackerScreen: React.FC<
 
       setAddModalConfig({ open: false, secId: null, forceCustom: false });
       showToast(`Added · ${title}`, {
-        dotColor: '#2563eb',
+        dotColor: '#7b0323',
         actionLabel: openSectionId === secId ? undefined : 'Open',
         onAction:
           openSectionId === secId
@@ -467,7 +467,7 @@ export const DepartmentTrackerScreen: React.FC<
   if (loading) {
     return (
       <View className="flex-1 bg-canvas-tracker items-center justify-center">
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color="#7b0323" />
       </View>
     );
   }
@@ -475,7 +475,7 @@ export const DepartmentTrackerScreen: React.FC<
   return (
     <View className="flex-1 bg-canvas-tracker">
       {/* Top 3px Blue Scroll Progress Accent */}
-      <View className="h-[3px] w-full bg-trackerBlue" />
+      <View className="h-[3px] w-full bg-maroon" />
 
       <ScrollView
         ref={scrollRef}
@@ -497,8 +497,8 @@ export const DepartmentTrackerScreen: React.FC<
                 </Pressable>
               ) : null}
 
-              <View className="w-11 h-11 rounded-2xl bg-trackerBlue-soft border border-trackerBlue-border items-center justify-center shrink-0">
-                <SectionIcon name={config.icon} size={22} color="#2563eb" />
+              <View className="w-11 h-11 rounded-2xl bg-maroon-soft border border-maroon-border items-center justify-center shrink-0">
+                <SectionIcon name={config.icon} size={22} color="#7b0323" />
               </View>
 
               <Text
@@ -610,7 +610,7 @@ export const DepartmentTrackerScreen: React.FC<
               onPress={switchToActive}
               className={`flex-1 py-2.5 px-3 rounded-xl flex-row items-center justify-center gap-2 ${
                 state.activeTab === 'active'
-                  ? 'bg-trackerBlue'
+                  ? 'bg-maroon'
                   : 'active:bg-slate-100'
               }`}
             >
@@ -699,7 +699,7 @@ export const DepartmentTrackerScreen: React.FC<
                       forceCustom: false,
                     })
                   }
-                  className="px-4 py-2.5 rounded-xl bg-trackerBlue flex-row items-center gap-2 shadow-sm active:opacity-85"
+                  className="px-4 py-2.5 rounded-xl bg-maroon flex-row items-center gap-2 shadow-sm active:opacity-85"
                 >
                   <Plus size={16} color="#ffffff" strokeWidth={2.5} />
                   <Text className="text-white text-[13.5px] font-bold">
@@ -822,7 +822,7 @@ export const DepartmentTrackerScreen: React.FC<
                   </Text>
                   <Pressable
                     onPress={switchToActive}
-                    className="px-4 py-2.5 rounded-xl bg-trackerBlue"
+                    className="px-4 py-2.5 rounded-xl bg-maroon"
                   >
                     <Text className="text-white text-xs font-bold">
                       ← Go to Active Tasks

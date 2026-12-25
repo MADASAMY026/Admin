@@ -22,7 +22,7 @@ interface SectionIconProps {
 export const SectionIcon: React.FC<SectionIconProps> = ({
   name,
   size = 20,
-  color = '#2563eb',
+  color = '#7b0323',
 }) => {
   switch (name) {
     case 'graduation':

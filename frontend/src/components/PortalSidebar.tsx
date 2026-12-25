@@ -101,20 +101,20 @@ export const PortalSidebarContent: React.FC<PortalSidebarContentProps> = ({
                 onPress={() => handleSelect(cfg.id)}
                 className={`flex-row items-center gap-2.5 px-3 py-2.5 rounded-xl ${
                   isActive
-                    ? 'bg-trackerBlue-soft border border-trackerBlue-border'
+                    ? 'bg-maroon-soft border border-maroon-border'
                     : 'active:bg-slate-100'
                 }`}
               >
                 <SectionIcon
                   name={cfg.icon}
                   size={17}
-                  color={isActive ? '#2563eb' : '#64748b'}
+                  color={isActive ? '#7b0323' : '#64748b'}
                 />
                 <Text
                   numberOfLines={1}
                   className={`text-[13.5px] flex-1 ${
                     isActive
-                      ? 'font-bold text-trackerBlue'
+                      ? 'font-bold text-maroon'
                       : 'font-medium text-slate-700'
                   }`}
                 >

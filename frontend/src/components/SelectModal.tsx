@@ -30,7 +30,7 @@ export const SelectModal: React.FC<SelectModalProps> = ({
   selectedValue,
   onSelect,
   onClose,
-  accentColor = '#2563eb',
+  accentColor = '#7b0323',
 }) => {
   return (
     <Modal

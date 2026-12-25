@@ -197,7 +197,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                           value={editDraft}
                           onChangeText={setEditDraft}
                           autoFocus
-                          className="border border-trackerBlue rounded-xl px-3 py-2 text-sm text-slate-900 bg-white outline-none"
+                          className="border border-maroon rounded-xl px-3 py-2 text-sm text-slate-900 bg-white outline-none"
                           onSubmitEditing={() => {
                             const trimmed = editDraft.trim();
                             if (trimmed) {
@@ -215,7 +215,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                                 setEditingTaskId(null);
                               }
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-trackerBlue"
+                            className="px-3 py-1.5 rounded-lg bg-maroon"
                           >
                             <Text className="text-white text-xs font-bold">
                               Save
@@ -302,7 +302,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                           task.verified
                             ? 'bg-violet-50 border-violet-300'
                             : task.completed
-                              ? 'bg-blue-50 border-blue-200'
+                              ? 'bg-maroon-soft border-maroon-border'
                               : 'bg-slate-50 border-slate-200'
                         }`}
                       >
@@ -311,7 +311,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                         ) : (
                           <Clock
                             size={14}
-                            color={task.completed ? '#2563eb' : '#64748b'}
+                            color={task.completed ? '#7b0323' : '#64748b'}
                           />
                         )}
                         <Text
@@ -319,7 +319,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                             task.verified
                               ? 'text-violet-700'
                               : task.completed
-                                ? 'text-trackerBlue'
+                                ? 'text-maroon'
                                 : 'text-slate-600'
                           }`}
                         >
@@ -367,7 +367,7 @@ export const SectionTasksModal: React.FC<SectionTasksModalProps> = ({
                   setQuickAssignVal('');
                 }}
                 className={`px-4 h-10 rounded-xl items-center justify-center ${
-                  quickAssignVal ? 'bg-trackerBlue' : 'bg-slate-200'
+                  quickAssignVal ? 'bg-maroon' : 'bg-slate-200'
                 }`}
               >
                 <Text
@@ -600,7 +600,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
             </Pressable>
             <Pressable
               onPress={handleSubmit}
-              className="px-5 py-2.5 rounded-xl bg-trackerBlue"
+              className="px-5 py-2.5 rounded-xl bg-maroon"
             >
               <Text className="text-xs font-bold text-white">Add</Text>
             </Pressable>

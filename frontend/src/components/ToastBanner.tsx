@@ -11,7 +11,7 @@ interface ToastBannerProps {
 export const ToastBanner: React.FC<ToastBannerProps> = ({
   toast,
   onDismiss,
-  accentColor = '#2563eb',
+  accentColor = '#7b0323',
 }) => {
   const translateY = useRef(new Animated.Value(28)).current;
   const opacity = useRef(new Animated.Value(0)).current;
