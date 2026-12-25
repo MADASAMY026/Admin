@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -9,21 +10,25 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Bell,
-  Calendar,
   Check,
   CheckCheck,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   Menu,
   Search,
-  TrendingUp,
   User,
   X,
 } from 'lucide-react-native';
-import { ToastOptions, ToastState, UnifiedTask } from '../types';
+import {
+  DomainHeadStats,
+  DomainHeadStatusFilter,
+  ToastOptions,
+  ToastState,
+  UnifiedTask,
+} from '../types';
 import { TRACKER_CONFIGS } from '../data/trackersData';
 import {
   loadDomainHeadState,
@@ -36,91 +41,28 @@ import {
   verifyUnifiedTask,
 } from '../services/storage';
 import { formatFullTime } from '../utils/formatters';
-import { exportTasksToExcel, exportTasksToPdf } from '../utils/exportReports';
 import { useResponsive } from '../hooks/useResponsive';
 import { CircularProgressRing } from '../components/CircularProgressRing';
+import { SectionIcon } from '../components/SectionIcon';
 import { SelectModal, SelectOption } from '../components/SelectModal';
 import { ToastBanner } from '../components/ToastBanner';
-import { DomainHeadAnalytics } from '../components/DomainHeadAnalytics';
-import {
-  DepartmentPerfSummary,
-  DepartmentPerformanceGrid,
-  PendingVerificationCenter,
-  QuickActionsBar,
-  TaskDetailsModal,
-  VerificationHistoryModal,
-} from '../components/DomainHeadOverviewWidgets';
 
 interface DomainHeadScreenProps {
   onOpenPortalDrawer?: () => void;
 }
 
-type OverviewStatusFilter =
-  | 'all'
-  | 'not-completed'
-  | 'pending-verification'
-  | 'verified';
-type DateRangeFilter = 'all' | 'today' | 'week' | 'month' | 'custom';
-
-const OVERVIEW_STATUS_OPTIONS: SelectOption[] = [
-  { label: 'All Status', value: 'all' },
-  { label: 'Not Completed', value: 'not-completed' },
-  { label: 'Pending Verification', value: 'pending-verification' },
+const STATUS_OPTIONS: SelectOption[] = [
+  { label: 'All status', value: 'all' },
+  { label: 'Pending Verification', value: 'not-verified' },
   { label: 'Verified', value: 'verified' },
 ];
 
-const DEPT_STATUS_OPTIONS: SelectOption[] = [
-  { label: 'All Status', value: 'all' },
-  { label: 'Pending Verification', value: 'pending-verification' },
-  { label: 'Verified', value: 'verified' },
-];
-
-const DATE_FILTER_OPTIONS: SelectOption[] = [
-  { label: 'All Dates', value: 'all' },
-  { label: 'Today', value: 'today' },
-  { label: 'This Week', value: 'week' },
-  { label: 'This Month', value: 'month' },
-  { label: 'Custom Date Range', value: 'custom' },
-];
-
-function isWithinDateRange(
-  task: UnifiedTask,
-  range: DateRangeFilter,
-  customStart: string,
-  customEnd: string,
-): boolean {
-  if (range === 'all') return true;
-  const refIso = task.verifiedAt || task.completedAt || task.createdAt;
-  const d = new Date(refIso);
-  if (Number.isNaN(d.getTime())) return true;
-
-  const now = new Date();
-  if (range === 'today') {
-    return d.toDateString() === now.toDateString();
-  }
-  if (range === 'week') {
-    const startOfWeek = new Date(now);
-    startOfWeek.setDate(now.getDate() - now.getDay());
-    startOfWeek.setHours(0, 0, 0, 0);
-    return d >= startOfWeek;
-  }
-  if (range === 'month') {
-    return (
-      d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
-    );
-  }
-  if (range === 'custom') {
-    if (customStart) {
-      const start = new Date(`${customStart}T00:00:00`);
-      if (!Number.isNaN(start.getTime()) && d < start) return false;
-    }
-    if (customEnd) {
-      const end = new Date(`${customEnd}T23:59:59`);
-      if (!Number.isNaN(end.getTime()) && d > end) return false;
-    }
-    return true;
-  }
-  return true;
+function getTotalsForSubmittedTasks(tasks: UnifiedTask[]): DomainHeadStats {
+  const total = tasks.length;
+  const verified = tasks.filter((t) => t.verified).length;
+  const notVerified = total - verified;
+  const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
+  return { total, verified, notVerified, pct };
 }
 
 export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
@@ -130,21 +72,11 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
   const [allTasks, setAllTasks] = useState<UnifiedTask[]>([]);
   const [activePage, setActivePage] = useState<string>('overview');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [deptFilter, setDeptFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<OverviewStatusFilter>('all');
-  const [dateFilter, setDateFilter] = useState<DateRangeFilter>('all');
-  const [customStartDate, setCustomStartDate] = useState<string>('');
-  const [customEndDate, setCustomEndDate] = useState<string>('');
+  const [statusFilter, setStatusFilter] =
+    useState<DomainHeadStatusFilter>('all');
   const [loading, setLoading] = useState(true);
-
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
-  const [deptPickerOpen, setDeptPickerOpen] = useState(false);
-  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [historyModalOpen, setHistoryModalOpen] = useState(false);
-  const [detailTask, setDetailTask] = useState<UnifiedTask | null>(null);
-
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastState>({
     visible: false,
     message: '',
@@ -152,8 +84,6 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
   });
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [pendingY, setPendingY] = useState<number>(0);
-  const [deptGridY, setDeptGridY] = useState<number>(0);
 
   useEffect(() => {
     let mounted = true;
@@ -199,179 +129,66 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
     setToast((prev) => ({ ...prev, visible: false }));
   }, []);
 
-  const todayFormatted = useMemo(
-    () =>
-      new Date().toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-    [],
-  );
-
-  const isOverview = activePage === 'overview';
-  const currentDeptConfig = useMemo(
-    () =>
-      isOverview
-        ? undefined
-        : TRACKER_CONFIGS.find((c) => c.id === activePage),
-    [isOverview, activePage],
-  );
-
-  const filteredTasks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allTasks.filter((t) => {
-      if (deptFilter !== 'all' && t.departmentId !== deptFilter) return false;
-      if (
-        !isWithinDateRange(t, dateFilter, customStartDate, customEndDate)
-      ) {
-        return false;
-      }
-      if (statusFilter === 'not-completed' && t.completed) return false;
-      if (
-        statusFilter === 'pending-verification' &&
-        (!t.completed || t.verified)
-      ) {
-        return false;
-      }
-      if (statusFilter === 'verified' && (!t.completed || !t.verified)) {
-        return false;
-      }
-      if (q) {
-        const match =
-          t.title.toLowerCase().includes(q) ||
-          t.staffName.toLowerCase().includes(q) ||
-          t.departmentName.toLowerCase().includes(q) ||
-          t.sectionTitle.toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [
-    allTasks,
-    deptFilter,
-    dateFilter,
-    customStartDate,
-    customEndDate,
-    statusFilter,
-    searchQuery,
-  ]);
-
-  // Overall KPI metrics connected directly to allTasks (or current department tasks)
-  const kpiScopeTasks = useMemo(
-    () =>
-      isOverview
-        ? filteredTasks
-        : allTasks.filter((t) => t.departmentId === activePage),
-    [isOverview, filteredTasks, allTasks, activePage],
-  );
-
-  const kpis = useMemo(() => {
-    const total = kpiScopeTasks.length;
-    const completed = kpiScopeTasks.filter((t) => t.completed).length;
-    const verified = kpiScopeTasks.filter(
-      (t) => t.completed && t.verified,
-    ).length;
-    const pending = kpiScopeTasks.filter(
-      (t) => t.completed && !t.verified,
-    ).length;
-    const verPct =
-      total > 0 ? Math.round((verified / total) * 100) : 0;
-    const compPct =
-      total > 0 ? Math.round((completed / total) * 100) : 0;
-    return { total, completed, verified, pending, verPct, compPct };
-  }, [kpiScopeTasks]);
-
-  const departmentSummaries = useMemo<DepartmentPerfSummary[]>(() => {
-    const baseConfigs =
-      deptFilter === 'all'
-        ? TRACKER_CONFIGS
-        : TRACKER_CONFIGS.filter((c) => c.id === deptFilter);
-
-    return baseConfigs.map((cfg) => {
-      const tasks = filteredTasks.filter((t) => t.departmentId === cfg.id);
-      const totalTasks = tasks.length;
-      const completedTasks = tasks.filter((t) => t.completed).length;
-      const verifiedTasks = tasks.filter(
-        (t) => t.completed && t.verified,
-      ).length;
-      const pendingVerification = tasks.filter(
-        (t) => t.completed && !t.verified,
-      ).length;
-      const compPct =
-        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-      const verPct =
-        totalTasks > 0 ? Math.round((verifiedTasks / totalTasks) * 100) : 0;
-
-      return {
-        id: cfg.id,
-        name: cfg.name,
-        staffName: cfg.staffMember || cfg.name,
-        icon: cfg.icon,
-        totalTasks,
-        completedTasks,
-        verifiedTasks,
-        pendingVerification,
-        compPct,
-        verPct,
-      };
-    });
-  }, [deptFilter, filteredTasks]);
-
-  const pendingVerificationTasks = useMemo(
-    () =>
-      filteredTasks
-        .filter((t) => t.completed && !t.verified)
-        .sort((a, b) => {
-          const ta = a.completedAt ? new Date(a.completedAt).getTime() : 0;
-          const tb = b.completedAt ? new Date(b.completedAt).getTime() : 0;
-          return tb - ta;
-        }),
-    [filteredTasks],
-  );
-
-  const verifiedHistoryTasks = useMemo(
-    () =>
-      allTasks
-        .filter((t) => t.completed && t.verified)
-        .sort((a, b) => {
-          const ta = a.verifiedAt ? new Date(a.verifiedAt).getTime() : 0;
-          const tb = b.verifiedAt ? new Date(b.verifiedAt).getTime() : 0;
-          return tb - ta;
-        }),
+  // Only completed tasks submitted by staff appear in Domain Head verification
+  const submittedTasks = useMemo(
+    () => allTasks.filter((t) => t.completed),
     [allTasks],
   );
 
-  const deptDetailSubmittedTasks = useMemo(() => {
-    if (isOverview) return [];
-    const q = searchQuery.trim().toLowerCase();
-    return allTasks.filter((t) => {
-      if (t.departmentId !== activePage || !t.completed) return false;
-      if (statusFilter === 'pending-verification' && t.verified) return false;
-      if (statusFilter === 'verified' && !t.verified) return false;
-      if (q) {
-        return (
-          t.title.toLowerCase().includes(q) ||
-          t.sectionTitle.toLowerCase().includes(q) ||
-          t.staffName.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [isOverview, allTasks, activePage, statusFilter, searchQuery]);
-
-  const eligiblePendingInDept = useMemo(
+  const departments = useMemo(
     () =>
-      new Set(
-        deptDetailSubmittedTasks.filter((t) => !t.verified).map((t) => t.id),
-      ),
-    [deptDetailSubmittedTasks],
+      TRACKER_CONFIGS.map((cfg) => ({
+        id: cfg.id,
+        name: cfg.name,
+        icon: cfg.icon,
+        staffName: cfg.staffMember || cfg.name,
+        tasks: submittedTasks.filter((t) => t.departmentId === cfg.id),
+      })),
+    [submittedTasks],
+  );
+
+  const isOverview = activePage === 'overview';
+  const currentDept = useMemo(
+    () =>
+      isOverview
+        ? undefined
+        : departments.find((d) => d.id === activePage),
+    [isOverview, activePage, departments],
+  );
+
+  const globalTotals = useMemo(
+    () => getTotalsForSubmittedTasks(submittedTasks),
+    [submittedTasks],
+  );
+
+  const activeStats = useMemo(
+    () =>
+      isOverview
+        ? globalTotals
+        : getTotalsForSubmittedTasks(currentDept ? currentDept.tasks : []),
+    [isOverview, globalTotals, currentDept],
+  );
+
+  const taskMatchesFilters = useCallback(
+    (task: UnifiedTask) => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        task.title.toLowerCase().includes(q) ||
+        task.sectionTitle.toLowerCase().includes(q) ||
+        task.staffName.toLowerCase().includes(q) ||
+        task.departmentName.toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'verified' && task.verified) ||
+        (statusFilter === 'not-verified' && !task.verified);
+      return matchesQuery && matchesStatus;
+    },
+    [searchQuery, statusFilter],
   );
 
   const selectPage = useCallback((pageId: string) => {
     setActivePage(pageId);
-    setStatusFilter('all');
     void saveDomainHeadState({
       activePage: pageId,
       searchQuery: '',
@@ -383,16 +200,12 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
 
   const resetFilters = useCallback(() => {
     setSearchQuery('');
-    setDeptFilter('all');
     setStatusFilter('all');
-    setDateFilter('all');
-    setCustomStartDate('');
-    setCustomEndDate('');
   }, []);
 
   const handleVerifyTask = useCallback(
     async (task: UnifiedTask) => {
-      if (task.verified) return;
+      if (task.verified) return; // Prevent duplicate verification
       const { updated } = await verifyUnifiedTask(task.id);
       if (!updated) return;
 
@@ -426,50 +239,68 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
     [showToast],
   );
 
-  const handleExportExcel = useCallback(async () => {
-    try {
-      await exportTasksToExcel(filteredTasks);
-      showToast('Exported Excel (CSV) report', { dotColor: '#0a8754' });
-    } catch {
-      showToast('Could not export Excel report', { dotColor: '#ef4444' });
-    }
-  }, [filteredTasks, showToast]);
+  const filteredOverviewDepts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const hasFilter = Boolean(q) || statusFilter !== 'all';
 
-  const handleExportPdf = useCallback(async () => {
-    try {
-      await exportTasksToPdf(filteredTasks);
-      showToast('Prepared PDF report', { dotColor: '#7b0323' });
-    } catch {
-      showToast('Could not export PDF report', { dotColor: '#ef4444' });
-    }
-  }, [filteredTasks, showToast]);
+    return departments
+      .map((dept) => {
+        const deptNameMatch = !q || dept.name.toLowerCase().includes(q);
+        const matchingTasks = dept.tasks.filter((t) => {
+          const tQuery =
+            !q ||
+            deptNameMatch ||
+            t.title.toLowerCase().includes(q) ||
+            t.sectionTitle.toLowerCase().includes(q) ||
+            t.staffName.toLowerCase().includes(q);
+          const tStatus =
+            statusFilter === 'all' ||
+            (statusFilter === 'verified' && t.verified) ||
+            (statusFilter === 'not-verified' && !t.verified);
+          return tQuery && tStatus;
+        });
 
-  const deptPickerOptions = useMemo<SelectOption[]>(
-    () => [
-      { label: 'All Departments', value: 'all' },
-      ...TRACKER_CONFIGS.map((c) => ({ label: c.name, value: c.id })),
-    ],
-    [],
+        if (hasFilter && matchingTasks.length === 0) return null;
+
+        const chips = q
+          ? dept.tasks
+              .filter(
+                (t) =>
+                  t.title.toLowerCase().includes(q) ||
+                  t.sectionTitle.toLowerCase().includes(q),
+              )
+              .slice(0, 3)
+          : [];
+
+        return {
+          dept,
+          stats: getTotalsForSubmittedTasks(dept.tasks),
+          chips,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [departments, searchQuery, statusFilter]);
+
+  const filteredDeptTasks = useMemo(
+    () => (currentDept ? currentDept.tasks.filter(taskMatchesFilters) : []),
+    [currentDept, taskMatchesFilters],
   );
 
-  const totalPendingGlobal = useMemo(
-    () => allTasks.filter((t) => t.completed && !t.verified).length,
-    [allTasks],
+  const eligiblePendingIds = useMemo(
+    () =>
+      new Set(
+        filteredDeptTasks.filter((t) => !t.verified).map((t) => t.id),
+      ),
+    [filteredDeptTasks],
   );
+
+  const statusFilterLabel =
+    STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label || 'All status';
 
   if (loading) {
     return (
-      <View className="flex-1 bg-canvas-head p-4 sm:p-6 gap-4">
-        <View className="h-16 rounded-2xl bg-white border border-slate-200" />
-        <View className="flex-row flex-wrap gap-3">
-          {[1, 2, 3, 4].map((k) => (
-            <View
-              key={k}
-              className="flex-1 min-w-[160px] h-28 rounded-2xl bg-white border border-slate-200"
-            />
-          ))}
-        </View>
-        <View className="h-64 rounded-2xl bg-white border border-slate-200" />
+      <View className="flex-1 bg-canvas-head items-center justify-center">
+        <ActivityIndicator size="large" color="#7b0323" />
       </View>
     );
   }
@@ -481,12 +312,12 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
 
       {/* Top Navigation Bar */}
       <View className="bg-white/95 border-b border-slate-200 px-4 sm:px-6">
-        <View className="w-full max-w-[1280px] mx-auto h-16 flex-row items-center justify-between gap-2.5">
+        <View className="w-full max-w-[1280px] mx-auto h-16 flex-row items-center justify-between gap-3">
           <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
             {!isDesktop && onOpenPortalDrawer ? (
               <Pressable
                 onPress={onOpenPortalDrawer}
-                className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100 shrink-0"
+                className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center active:bg-slate-100"
                 accessibilityLabel="Open portal switcher"
               >
                 <Menu size={19} color="#0f172a" />
@@ -495,7 +326,7 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
 
             <Pressable
               onPress={() => setDeptDrawerOpen(true)}
-              className="px-3 h-10 rounded-xl border border-maroon-border bg-maroon-soft flex-row items-center gap-1.5 active:opacity-80 shrink-0"
+              className="px-3 h-10 rounded-xl border border-maroon-border bg-maroon-soft flex-row items-center gap-1.5 active:opacity-80"
               accessibilityLabel="Browse Domain Head departments"
             >
               <Text className="text-maroon text-xs font-bold">Departments</Text>
@@ -508,56 +339,15 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
             >
               <Text
                 numberOfLines={1}
-                className="text-[16px] sm:text-[17px] font-extrabold text-slate-900 tracking-tight"
+                className="text-[17px] font-extrabold text-slate-900 tracking-tight"
               >
                 Domain Head
               </Text>
             </Pressable>
           </View>
 
-          <View className="flex-row items-center gap-2 shrink-0">
-            {/* Live Indicator */}
-            {!isMobile ? (
-              <View className="px-2.5 py-1 rounded-full bg-verified-soft border border-verified-border flex-row items-center gap-1.5">
-                <View className="w-2 h-2 rounded-full bg-verified" />
-                <Text className="text-[11px] font-bold text-verified">
-                  Live
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Notification Bell */}
-            <Pressable
-              onPress={() => {
-                if (!isOverview) selectPage('overview');
-                setTimeout(() => {
-                  scrollRef.current?.scrollTo({
-                    y: pendingY,
-                    animated: true,
-                  });
-                }, 100);
-              }}
-              className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center relative active:bg-slate-100"
-              accessibilityLabel="Pending verification notifications"
-            >
-              <Bell size={18} color="#334155" />
-              {totalPendingGlobal > 0 ? (
-                <View className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-maroon items-center justify-center">
-                  <Text className="text-[10px] font-extrabold text-white">
-                    {totalPendingGlobal}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-
-            {/* Profile Menu Button */}
-            <Pressable
-              onPress={() => setProfileMenuOpen(true)}
-              className="w-10 h-10 rounded-full bg-maroon items-center justify-center active:opacity-85"
-              accessibilityLabel="Domain Head profile menu"
-            >
-              <Text className="text-white text-xs font-extrabold">DH</Text>
-            </Pressable>
+          <View className="w-9 h-9 rounded-full bg-maroon items-center justify-center shrink-0">
+            <Text className="text-white text-xs font-extrabold">DH</Text>
           </View>
         </View>
       </View>
@@ -566,65 +356,49 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
       <ScrollView
         ref={scrollRef}
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 56 }}
+        contentContainerStyle={{ paddingBottom: 48 }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 pt-5 gap-5">
-          {/* 1. DASHBOARD HEADER */}
-          <View className="gap-3">
-            {!isOverview ? (
-              <Pressable
-                onPress={() => selectPage('overview')}
-                className="self-start flex-row items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 active:bg-slate-50"
-              >
-                <ChevronLeft size={14} color="#7b0323" />
-                <Text className="text-xs font-bold text-maroon">
-                  Back to Overview
-                </Text>
-              </Pressable>
-            ) : null}
+        <View className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 pt-5">
+          {/* Page Header & Controls */}
+          <View
+            className={`gap-3 mb-5 ${
+              isDesktop ? 'flex-row items-center justify-between' : 'flex-col'
+            }`}
+          >
+            <View className="gap-1.5">
+              {!isOverview ? (
+                <Pressable
+                  onPress={() => selectPage('overview')}
+                  className="self-start flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 active:bg-slate-50"
+                >
+                  <ChevronLeft size={14} color="#7b0323" />
+                  <Text className="text-xs font-bold text-maroon">
+                    Back to Overview
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Text className="text-[22px] sm:text-[24px] font-extrabold text-slate-900 tracking-tight">
+                {isOverview ? 'Overview' : currentDept?.name || 'Overview'}
+              </Text>
+            </View>
 
+            {/* Search & Status Filter */}
             <View
-              className={`gap-3 ${
-                isDesktop
-                  ? 'flex-row items-end justify-between'
-                  : 'flex-col'
+              className={`gap-2.5 ${
+                isMobile ? 'flex-col' : 'flex-row items-center'
               }`}
             >
-              <View className="flex-1 min-w-0 gap-1">
-                <View className="flex-row items-center gap-2.5 flex-wrap">
-                  <Text className="text-[22px] sm:text-[26px] font-extrabold text-slate-900 tracking-tight">
-                    {isOverview
-                      ? 'Domain Head Overview'
-                      : currentDeptConfig?.name || 'Department'}
-                  </Text>
-                  <View className="px-2.5 py-1 rounded-full bg-white border border-slate-200 flex-row items-center gap-1.5">
-                    <Calendar size={12} color="#7b0323" />
-                    <Text className="text-[11px] font-bold text-slate-600">
-                      {todayFormatted}
-                    </Text>
-                  </View>
-                </View>
-                <Text className="text-[13px] text-slate-500">
-                  {isOverview
-                    ? 'Monitor department performance, staff activities and task verification in one place.'
-                    : `Review and verify completed tasks submitted by ${
-                        currentDeptConfig?.staffMember || 'staff'
-                      }.`}
-                </Text>
-              </View>
-
-              {/* Global Search */}
               <View
-                className={`flex-row items-center bg-white border border-slate-200 rounded-xl px-3 h-11 shadow-sm ${
-                  isDesktop ? 'w-[300px]' : 'w-full'
+                className={`flex-row items-center bg-white border border-slate-200 rounded-xl px-3 h-11 ${
+                  isDesktop ? 'w-[280px]' : isMobile ? 'w-full' : 'flex-1'
                 }`}
               >
                 <Search size={16} color="#64748b" />
                 <TextInput
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  placeholder="Search task, staff or department..."
+                  placeholder="Search tasks or staff..."
                   placeholderTextColor="#94a3b8"
                   className="flex-1 ml-2 text-[13.5px] text-slate-900 outline-none"
                 />
@@ -638,29 +412,37 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                   </Pressable>
                 ) : null}
               </View>
+
+              <Pressable
+                onPress={() => setFilterModalOpen(true)}
+                className="h-11 px-3.5 bg-white border border-slate-200 rounded-xl flex-row items-center justify-between gap-2 active:bg-slate-50 min-w-[165px]"
+                accessibilityLabel="Filter by status"
+              >
+                <Text className="text-[13.5px] font-semibold text-slate-700">
+                  {statusFilterLabel}
+                </Text>
+                <ChevronDown size={15} color="#64748b" />
+              </Pressable>
             </View>
           </View>
 
-          {/* 2. 4 KPI STATISTICS CARDS */}
-          <View className="flex-row flex-wrap gap-3">
+          {/* 3 KPI Stat Cards */}
+          <View className={`gap-3 mb-5 ${isMobile ? 'flex-col' : 'flex-row'}`}>
             {/* Card 1: Total Verifications */}
-            <View
-              style={{
-                width: isMobile ? '100%' : isTablet ? '48.5%' : '23.8%',
-              }}
-              className="bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between shadow-sm"
-            >
+            <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between shadow-sm">
               <View className="gap-0.5 flex-1 pr-2">
-                <Text className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <Text className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   Total Verifications
                 </Text>
                 <Text className="text-[26px] font-extrabold text-slate-900">
-                  {kpis.total}
+                  {activeStats.total}
                 </Text>
                 <Text className="text-xs font-medium text-slate-500">
                   {isOverview
-                    ? `Across ${TRACKER_CONFIGS.length} departments`
-                    : 'Department tasks'}
+                    ? `Across ${departments.length} departments`
+                    : `${activeStats.total} submitted ${
+                        activeStats.total === 1 ? 'task' : 'tasks'
+                      }`}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-maroon-soft border border-maroon-border items-center justify-center">
@@ -668,363 +450,352 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
               </View>
             </View>
 
-            {/* Card 2: Verified */}
-            <View
-              style={{
-                width: isMobile ? '100%' : isTablet ? '48.5%' : '23.8%',
-              }}
-              className="bg-white rounded-2xl border border-verified-border p-4 flex-row items-center justify-between shadow-sm"
-            >
+            {/* Card 2: Verified Hero Card */}
+            <View className="flex-1 bg-white rounded-2xl border border-verified-border p-4 flex-row items-center justify-between shadow-sm">
               <View className="gap-0.5 flex-1 pr-2">
-                <View className="flex-row items-center gap-1.5">
-                  <View className="w-2 h-2 rounded-full bg-verified" />
-                  <Text className="text-[11px] font-bold text-verified uppercase tracking-wider">
-                    Verified
-                  </Text>
-                </View>
+                <Text className="text-xs font-semibold text-verified uppercase tracking-wider">
+                  Verified
+                </Text>
                 <View className="flex-row items-baseline gap-1">
                   <Text className="text-[26px] font-extrabold text-slate-900">
-                    {kpis.verified}
+                    {activeStats.verified}
                   </Text>
                   <Text className="text-sm font-bold text-slate-400">
-                    / {kpis.total}
+                    / {activeStats.total}
                   </Text>
                 </View>
                 <Text className="text-xs font-medium text-slate-500">
-                  {kpis.verPct}% verified
+                  {activeStats.total === 0
+                    ? 'Awaiting staff submissions'
+                    : activeStats.notVerified === 0
+                      ? 'All tasks verified!'
+                      : `${activeStats.notVerified} pending`}
                 </Text>
               </View>
-              <CircularProgressRing pct={kpis.verPct} />
+              <CircularProgressRing pct={activeStats.pct} />
             </View>
 
             {/* Card 3: Not Verified */}
-            <View
-              style={{
-                width: isMobile ? '100%' : isTablet ? '48.5%' : '23.8%',
-              }}
-              className="bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between shadow-sm"
-            >
+            <View className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between shadow-sm">
               <View className="gap-0.5 flex-1 pr-2">
-                <Text className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <Text className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   Not Verified
                 </Text>
                 <Text className="text-[26px] font-extrabold text-brandAmber">
-                  {kpis.pending}
+                  {activeStats.notVerified}
                 </Text>
                 <Text className="text-xs font-medium text-slate-500">
-                  {kpis.pending === 0 ? 'All caught up' : 'Pending action'}
+                  {activeStats.notVerified === 0
+                    ? 'All caught up'
+                    : 'Pending verification'}
                 </Text>
               </View>
               <View className="w-11 h-11 rounded-xl bg-brandAmber-soft border border-brandAmber-border items-center justify-center">
                 <Clock size={22} color="#c26a0a" />
               </View>
             </View>
-
-            {/* Card 4: Completion Rate */}
-            <View
-              style={{
-                width: isMobile ? '100%' : isTablet ? '48.5%' : '23.8%',
-              }}
-              className="bg-white rounded-2xl border border-slate-200 p-4 justify-between shadow-sm gap-2"
-            >
-              <View className="flex-row items-center justify-between">
-                <View>
-                  <Text className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Completion Rate
-                  </Text>
-                  <View className="flex-row items-baseline gap-1.5 mt-0.5">
-                    <Text className="text-[26px] font-extrabold text-slate-900">
-                      {kpis.compPct}%
-                    </Text>
-                    <Text className="text-xs font-bold text-slate-400">
-                      ({kpis.completed}/{kpis.total})
-                    </Text>
-                  </View>
-                </View>
-                <View className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 items-center justify-center">
-                  <TrendingUp size={19} color="#7b0323" />
-                </View>
-              </View>
-              <View className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                <View
-                  style={{ width: `${kpis.compPct}%` }}
-                  className="h-full rounded-full bg-maroon"
-                />
-              </View>
-            </View>
           </View>
 
+          {/* Dynamic Page Content */}
           {isOverview ? (
-            <>
-              {/* 3. ADVANCED FILTERS BAR */}
-              <View className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm gap-3">
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    Filters
+            filteredOverviewDepts.length === 0 ? (
+              <View className="bg-white rounded-2xl border border-slate-200 p-8 items-center">
+                <View className="w-12 h-12 rounded-2xl bg-slate-100 items-center justify-center mb-3">
+                  <Search size={22} color="#64748b" />
+                </View>
+                <Text className="text-base font-bold text-slate-900 mb-1">
+                  No matching tasks found
+                </Text>
+                <Text className="text-[13px] text-slate-500 text-center mb-4 max-w-[360px]">
+                  Try adjusting your search query or switching the status filter
+                  back to All status.
+                </Text>
+                <Pressable
+                  onPress={resetFilters}
+                  className="px-4 py-2.5 rounded-xl bg-maroon active:opacity-85"
+                >
+                  <Text className="text-white text-xs font-bold">
+                    Reset filters
                   </Text>
-                  {deptFilter !== 'all' ||
-                  statusFilter !== 'all' ||
-                  dateFilter !== 'all' ||
-                  searchQuery.length > 0 ? (
-                    <Pressable onPress={resetFilters}>
-                      <Text className="text-xs font-bold text-maroon">
-                        Reset All
+                </Pressable>
+              </View>
+            ) : (
+              <View className="flex-row flex-wrap gap-3.5">
+                {filteredOverviewDepts.map(({ dept, stats, chips }) => {
+                  const allDone = stats.total > 0 && stats.notVerified === 0;
+                  const cardWidthClass = isDesktop
+                    ? 'w-[32.1%]'
+                    : isTablet
+                      ? 'w-[48.7%]'
+                      : 'w-full';
+
+                  return (
+                    <Pressable
+                      key={dept.id}
+                      onPress={() => selectPage(dept.id)}
+                      className={`${cardWidthClass} bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm justify-between gap-3.5 active:bg-slate-50`}
+                    >
+                      {/* Top Row: Icon + Dept & Staff + Chevron */}
+                      <View className="flex-row items-start justify-between gap-2.5">
+                        <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                          <View className="w-10 h-10 rounded-xl bg-maroon-soft border border-maroon-border items-center justify-center shrink-0">
+                            <SectionIcon
+                              name={dept.icon}
+                              size={19}
+                              color="#7b0323"
+                            />
+                          </View>
+                          <View className="flex-1 min-w-0">
+                            <Text
+                              numberOfLines={2}
+                              className="text-[15px] font-extrabold text-slate-900 leading-5"
+                            >
+                              {dept.name}
+                            </Text>
+                            <View className="flex-row items-center gap-1 mt-1">
+                              <User size={11} color="#64748b" />
+                              <Text
+                                numberOfLines={1}
+                                className="text-[11.5px] font-semibold text-slate-500"
+                              >
+                                {dept.staffName}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                        <ChevronRight size={18} color="#94a3b8" />
+                      </View>
+
+                      {/* Status Pills */}
+                      <View className="flex-row flex-wrap items-center gap-2">
+                        <View className="px-2.5 py-1 rounded-full bg-verified-soft border border-verified-border flex-row items-center gap-1">
+                          <Check size={11} color="#0a8754" strokeWidth={2.8} />
+                          <Text className="text-[11px] font-bold text-verified">
+                            Verified: {stats.verified}
+                          </Text>
+                        </View>
+
+                        {stats.total === 0 ? (
+                          <View className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">
+                            <Text className="text-[11px] font-semibold text-slate-500">
+                              No Submissions
+                            </Text>
+                          </View>
+                        ) : allDone ? (
+                          <View className="px-2.5 py-1 rounded-full bg-verified-soft border border-verified-border">
+                            <Text className="text-[11px] font-bold text-verified">
+                              All Verified
+                            </Text>
+                          </View>
+                        ) : (
+                          <View className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 flex-row items-center gap-1">
+                            <Clock size={11} color="#c26a0a" />
+                            <Text className="text-[11px] font-bold text-brandAmber">
+                              Pending: {stats.notVerified}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {/* Progress Bar */}
+                      <View className="gap-1.5">
+                        <View className="flex-row items-center justify-between">
+                          <Text className="text-[11.5px] font-semibold text-slate-500">
+                            Verification Progress
+                          </Text>
+                          <Text className="text-[11.5px] font-extrabold text-slate-700">
+                            {stats.verified}/{stats.total} ({stats.pct}%)
+                          </Text>
+                        </View>
+                        <View className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <View
+                            style={{ width: `${stats.pct}%` }}
+                            className="h-full rounded-full bg-verified"
+                          />
+                        </View>
+                      </View>
+
+                      {/* Search Match Chips */}
+                      {chips.length > 0 ? (
+                        <View className="flex-row flex-wrap gap-1.5 pt-0.5">
+                          {chips.map((c) => (
+                            <View
+                              key={c.id}
+                              className="px-2 py-0.5 rounded-md bg-maroon-soft border border-maroon-border"
+                            >
+                              <Text className="text-[11px] font-semibold text-maroon">
+                                {c.title}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )
+          ) : currentDept ? (
+            <View className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+              {/* Department Header */}
+              <View className="p-5 border-b border-slate-200 flex-row items-center justify-between gap-3 flex-wrap">
+                <View className="flex-1 min-w-[200px]">
+                  <View className="flex-row items-center gap-2.5 flex-wrap">
+                    <Text className="text-[17px] font-extrabold text-slate-900">
+                      Task Completed List
+                    </Text>
+                    <View
+                      className={`px-2.5 py-0.5 rounded-full border ${
+                        activeStats.total > 0 && activeStats.notVerified === 0
+                          ? 'bg-verified-soft border-verified-border'
+                          : 'bg-amber-50 border-amber-200'
+                      }`}
+                    >
+                      <Text
+                        className={`text-[11.5px] font-bold ${
+                          activeStats.total > 0 &&
+                          activeStats.notVerified === 0
+                            ? 'text-verified'
+                            : 'text-brandAmber'
+                        }`}
+                      >
+                        {activeStats.total === 0
+                          ? '0 Submitted'
+                          : activeStats.notVerified === 0
+                            ? 'All Verified'
+                            : `${activeStats.verified} of ${activeStats.total} Verified`}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-[12.5px] text-slate-500 mt-0.5">
+                    Completed tasks submitted by {currentDept.staffName}
+                  </Text>
+                </View>
+
+                {eligiblePendingIds.size > 0 ? (
+                  <Pressable
+                    onPress={() =>
+                      void handleVerifyAllInDept(
+                        currentDept.id,
+                        currentDept.name,
+                        eligiblePendingIds,
+                      )
+                    }
+                    className="px-3.5 py-2.5 rounded-xl bg-verified flex-row items-center gap-1.5 active:opacity-85"
+                  >
+                    <CheckCheck size={15} color="#ffffff" />
+                    <Text className="text-white text-xs font-bold">
+                      Verify All
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {/* Department Task Rows */}
+              {filteredDeptTasks.length === 0 ? (
+                <View className="p-8 items-center">
+                  <View className="w-12 h-12 rounded-2xl bg-slate-100 items-center justify-center mb-3">
+                    <ClipboardCheck size={22} color="#64748b" />
+                  </View>
+                  <Text className="text-base font-bold text-slate-900 mb-1">
+                    {currentDept.tasks.length === 0
+                      ? 'No completed tasks submitted yet'
+                      : 'No matching tasks found'}
+                  </Text>
+                  <Text className="text-[13px] text-slate-500 text-center mb-4">
+                    {currentDept.tasks.length === 0
+                      ? `Tasks marked Completed in ${currentDept.name} will automatically appear here for verification.`
+                      : `No submitted tasks in ${currentDept.name} match your current search or filter.`}
+                  </Text>
+                  {currentDept.tasks.length > 0 ? (
+                    <Pressable
+                      onPress={resetFilters}
+                      className="px-4 py-2.5 rounded-xl bg-maroon active:opacity-85"
+                    >
+                      <Text className="text-white text-xs font-bold">
+                        Reset filters
                       </Text>
                     </Pressable>
                   ) : null}
                 </View>
-
-                <View
-                  className={`gap-2.5 ${isMobile ? 'flex-col' : 'flex-row'}`}
-                >
-                  <Pressable
-                    onPress={() => setDeptPickerOpen(true)}
-                    className="flex-1 h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center justify-between"
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs font-semibold text-slate-700 flex-1"
-                    >
-                      {deptPickerOptions.find((o) => o.value === deptFilter)
-                        ?.label || 'All Departments'}
-                    </Text>
-                    <ChevronDown size={14} color="#64748b" />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => setStatusPickerOpen(true)}
-                    className="flex-1 h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center justify-between"
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs font-semibold text-slate-700 flex-1"
-                    >
-                      {OVERVIEW_STATUS_OPTIONS.find(
-                        (o) => o.value === statusFilter,
-                      )?.label || 'All Status'}
-                    </Text>
-                    <ChevronDown size={14} color="#64748b" />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => setDatePickerOpen(true)}
-                    className="flex-1 h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center justify-between"
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="text-xs font-semibold text-slate-700 flex-1"
-                    >
-                      {DATE_FILTER_OPTIONS.find((o) => o.value === dateFilter)
-                        ?.label || 'All Dates'}
-                    </Text>
-                    <ChevronDown size={14} color="#64748b" />
-                  </Pressable>
-                </View>
-
-                {dateFilter === 'custom' ? (
+              ) : (
+                filteredDeptTasks.map((task, idx) => (
                   <View
-                    className={`gap-2.5 pt-1 ${
-                      isMobile ? 'flex-col' : 'flex-row'
+                    key={task.id}
+                    className={`p-4 sm:p-5 ${
+                      isMobile
+                        ? 'flex-col gap-3'
+                        : 'flex-row items-center justify-between gap-4'
+                    } ${
+                      idx < filteredDeptTasks.length - 1
+                        ? 'border-b border-slate-100'
+                        : ''
                     }`}
                   >
-                    <View className="flex-1 gap-1">
-                      <Text className="text-[11px] font-bold text-slate-500">
-                        From (YYYY-MM-DD)
+                    <View className="flex-1 min-w-0 gap-1.5">
+                      <Text className="text-[14.5px] font-bold text-slate-900">
+                        {task.title}
                       </Text>
-                      <TextInput
-                        value={customStartDate}
-                        onChangeText={setCustomStartDate}
-                        placeholder="2026-12-01"
-                        placeholderTextColor="#94a3b8"
-                        className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 outline-none"
-                      />
-                    </View>
-                    <View className="flex-1 gap-1">
-                      <Text className="text-[11px] font-bold text-slate-500">
-                        To (YYYY-MM-DD)
-                      </Text>
-                      <TextInput
-                        value={customEndDate}
-                        onChangeText={setCustomEndDate}
-                        placeholder="2026-12-31"
-                        placeholderTextColor="#94a3b8"
-                        className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 outline-none"
-                      />
-                    </View>
-                  </View>
-                ) : null}
-              </View>
 
-              {/* 4. QUICK ACTIONS */}
-              <QuickActionsBar
-                pendingCount={totalPendingGlobal}
-                onReviewPending={() =>
-                  scrollRef.current?.scrollTo({ y: pendingY, animated: true })
-                }
-                onViewAllDepartments={() =>
-                  scrollRef.current?.scrollTo({ y: deptGridY, animated: true })
-                }
-                onOpenHistory={() => setHistoryModalOpen(true)}
-                onExportExcel={() => void handleExportExcel()}
-                onExportPdf={() => void handleExportPdf()}
-              />
+                      <View className="flex-row items-center flex-wrap gap-2">
+                        <View className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
+                          <Text className="text-[11px] font-semibold text-slate-600">
+                            {task.departmentName} • {task.sectionTitle}
+                          </Text>
+                        </View>
 
-              {/* 5. PENDING VERIFICATION CENTER */}
-              <View
-                onLayout={(e) => setPendingY(e.nativeEvent.layout.y)}
-              >
-                <PendingVerificationCenter
-                  pendingTasks={pendingVerificationTasks}
-                  onVerifyTask={(t) => void handleVerifyTask(t)}
-                  onViewTaskDetails={setDetailTask}
-                  onOpenHistory={() => setHistoryModalOpen(true)}
-                />
-              </View>
+                        <View className="flex-row items-center gap-1">
+                          <User size={12} color="#475569" />
+                          <Text className="text-[11.5px] font-semibold text-slate-700">
+                            {task.staffName}
+                          </Text>
+                        </View>
 
-              {/* 6. DEPARTMENT PERFORMANCE GRID */}
-              <View
-                onLayout={(e) => setDeptGridY(e.nativeEvent.layout.y)}
-              >
-                <DepartmentPerformanceGrid
-                  departments={departmentSummaries}
-                  onSelectDepartment={selectPage}
-                />
-              </View>
-
-              {/* 7. ANALYTICS & RECENT ACTIVITY */}
-              <DomainHeadAnalytics tasks={filteredTasks} />
-            </>
-          ) : currentDeptConfig ? (
-            /* DEPARTMENT DETAIL VERIFICATION PAGE */
-            <View className="gap-4">
-              <View className="bg-white rounded-2xl border border-slate-200 p-4 flex-row items-center justify-between gap-3 flex-wrap">
-                <Pressable
-                  onPress={() => setStatusPickerOpen(true)}
-                  className="h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200 flex-row items-center gap-2"
-                >
-                  <Text className="text-xs font-bold text-slate-700">
-                    {DEPT_STATUS_OPTIONS.find((o) => o.value === statusFilter)
-                      ?.label || 'All Status'}
-                  </Text>
-                  <ChevronDown size={14} color="#64748b" />
-                </Pressable>
-
-                {eligiblePendingInDept.size > 0 ? (
-                  <Pressable
-                    onPress={() =>
-                      void handleVerifyAllInDept(
-                        currentDeptConfig.id,
-                        currentDeptConfig.name,
-                        eligiblePendingInDept,
-                      )
-                    }
-                    className="px-4 py-2.5 rounded-xl bg-verified flex-row items-center gap-1.5 active:opacity-85"
-                  >
-                    <CheckCheck size={15} color="#ffffff" />
-                    <Text className="text-white text-xs font-bold">
-                      Verify All ({eligiblePendingInDept.size})
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-
-              <View className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                <View className="p-5 border-b border-slate-200">
-                  <Text className="text-[17px] font-extrabold text-slate-900">
-                    Task Completed List
-                  </Text>
-                  <Text className="text-xs text-slate-500 mt-0.5">
-                    Completed tasks submitted by{' '}
-                    {currentDeptConfig.staffMember || currentDeptConfig.name}
-                  </Text>
-                </View>
-
-                {deptDetailSubmittedTasks.length === 0 ? (
-                  <View className="p-8 items-center">
-                    <ClipboardCheck size={24} color="#64748b" />
-                    <Text className="text-sm font-bold text-slate-900 mt-2">
-                      No submitted tasks found
-                    </Text>
-                    <Text className="text-xs text-slate-500 text-center mt-1">
-                      Tasks marked Completed in {currentDeptConfig.name} appear
-                      here for verification.
-                    </Text>
-                  </View>
-                ) : (
-                  deptDetailSubmittedTasks.map((task, idx) => (
-                    <View
-                      key={task.id}
-                      className={`p-4 sm:p-5 ${
-                        isMobile
-                          ? 'flex-col gap-3'
-                          : 'flex-row items-center justify-between gap-4'
-                      } ${
-                        idx < deptDetailSubmittedTasks.length - 1
-                          ? 'border-b border-slate-100'
-                          : ''
-                      }`}
-                    >
-                      <View className="flex-1 min-w-0 gap-1.5">
-                        <Text className="text-[14.5px] font-bold text-slate-900">
-                          {task.title}
+                        <Text className="text-[11.5px] text-slate-500">
+                          Completed: {formatFullTime(task.completedAt)}
                         </Text>
-                        <View className="flex-row items-center flex-wrap gap-2">
-                          <View className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
-                            <Text className="text-[11px] font-semibold text-slate-600">
-                              {task.sectionTitle}
-                            </Text>
-                          </View>
-                          <View className="flex-row items-center gap-1">
-                            <User size={12} color="#475569" />
-                            <Text className="text-xs font-semibold text-slate-700">
-                              {task.staffName}
-                            </Text>
-                          </View>
-                          <Text className="text-[11.5px] text-slate-500">
-                            Completed: {formatFullTime(task.completedAt)}
-                          </Text>
-                          {task.verified && task.verifiedAt ? (
-                            <View className="px-2 py-0.5 rounded-md bg-verified-soft border border-verified-border">
-                              <Text className="text-[11px] font-semibold text-verified">
-                                Verified • {formatFullTime(task.verifiedAt)}
-                              </Text>
-                            </View>
-                          ) : (
-                            <View className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200">
-                              <Text className="text-[11px] font-semibold text-amber-700">
-                                Completed – Pending Verification
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
 
-                      {task.verified ? (
-                        <View className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-verified-soft border-verified-border">
-                          <Check size={15} color="#0a8754" strokeWidth={2.6} />
-                          <Text className="text-xs font-bold text-verified">
-                            Verified
-                          </Text>
-                        </View>
-                      ) : (
-                        <Pressable
-                          onPress={() => void handleVerifyTask(task)}
-                          className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-maroon border-maroon active:opacity-85"
-                        >
-                          <Check size={15} color="#ffffff" strokeWidth={2.6} />
-                          <Text className="text-xs font-bold text-white">
-                            Verify
-                          </Text>
-                        </Pressable>
-                      )}
+                        {task.verified && task.verifiedAt ? (
+                          <View className="px-2 py-0.5 rounded-md bg-verified-soft border border-verified-border">
+                            <Text className="text-[11px] font-semibold text-verified">
+                              Verified • {formatFullTime(task.verifiedAt)}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200">
+                            <Text className="text-[11px] font-semibold text-amber-700">
+                              Completed – Pending Verification
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
-                  ))
-                )}
-              </View>
+
+                    {task.verified ? (
+                      <View className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-verified-soft border-verified-border">
+                        <Check size={15} color="#0a8754" strokeWidth={2.6} />
+                        <Text className="text-xs font-bold text-verified">
+                          Verified
+                        </Text>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => void handleVerifyTask(task)}
+                        className="px-4 py-2.5 rounded-xl flex-row items-center justify-center gap-1.5 border bg-maroon border-maroon active:opacity-85"
+                      >
+                        <Check size={15} color="#ffffff" strokeWidth={2.6} />
+                        <Text className="text-xs font-bold text-white">
+                          Verify
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                ))
+              )}
             </View>
           ) : null}
 
-          <Text className="text-center text-xs text-slate-400 mt-2">
+          <Text className="text-center text-xs text-slate-400 mt-6">
             All verifications are automatically saved • Domain Head Verification
             Portal
           </Text>
@@ -1067,19 +838,14 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
                 {
                   id: 'overview',
                   name: 'Overview',
-                  ratio: `${
-                    allTasks.filter((t) => t.completed && t.verified).length
-                  }/${allTasks.filter((t) => t.completed).length}`,
+                  ratio: `${globalTotals.verified}/${globalTotals.total}`,
                 },
-                ...TRACKER_CONFIGS.map((c) => {
-                  const sub = allTasks.filter(
-                    (t) => t.departmentId === c.id && t.completed,
-                  );
-                  const ver = sub.filter((t) => t.verified).length;
+                ...departments.map((d) => {
+                  const st = getTotalsForSubmittedTasks(d.tasks);
                   return {
-                    id: c.id,
-                    name: c.name,
-                    ratio: `${ver}/${sub.length}`,
+                    id: d.id,
+                    name: d.name,
+                    ratio: `${st.verified}/${st.total}`,
                   };
                 }),
               ].map((item) => {
@@ -1129,109 +895,18 @@ export const DomainHeadScreen: React.FC<DomainHeadScreenProps> = ({
         </View>
       </Modal>
 
-      {/* Profile Menu Modal */}
-      <Modal
-        visible={profileMenuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setProfileMenuOpen(false)}
-      >
-        <Pressable
-          onPress={() => setProfileMenuOpen(false)}
-          className="flex-1 bg-slate-900/40 items-center justify-center p-4"
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] bg-white rounded-3xl border border-slate-200 p-5 gap-4 shadow-2xl"
-          >
-            <View className="flex-row items-center gap-3">
-              <View className="w-12 h-12 rounded-2xl bg-maroon items-center justify-center">
-                <Text className="text-white text-sm font-extrabold">DH</Text>
-              </View>
-              <View className="flex-1">
-                <Text className="text-base font-extrabold text-slate-900">
-                  Domain Head
-                </Text>
-                <Text className="text-xs text-slate-500">
-                  Administration &amp; Verification Portal
-                </Text>
-              </View>
-            </View>
-
-            <View className="p-3 rounded-2xl bg-slate-50 border border-slate-200 gap-1">
-              <Text className="text-xs font-bold text-slate-700">
-                Pending Verifications: {totalPendingGlobal}
-              </Text>
-              <Text className="text-xs text-slate-500">
-                Total Verified: {verifiedHistoryTasks.length}
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={() => {
-                setProfileMenuOpen(false);
-                setHistoryModalOpen(true);
-              }}
-              className="py-2.5 px-4 rounded-xl bg-maroon-soft border border-maroon-border items-center"
-            >
-              <Text className="text-xs font-bold text-maroon">
-                View Verification History
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setProfileMenuOpen(false)}
-              className="py-2.5 px-4 rounded-xl bg-slate-100 items-center"
-            >
-              <Text className="text-xs font-bold text-slate-700">Close</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* Pickers & Modals */}
+      {/* Status Filter Modal */}
       <SelectModal
-        visible={deptPickerOpen}
-        title="Filter by Department"
-        options={deptPickerOptions}
-        selectedValue={deptFilter}
-        onSelect={setDeptFilter}
-        onClose={() => setDeptPickerOpen(false)}
-        accentColor="#7b0323"
-      />
-
-      <SelectModal
-        visible={statusPickerOpen}
-        title="Filter by Status"
-        options={isOverview ? OVERVIEW_STATUS_OPTIONS : DEPT_STATUS_OPTIONS}
+        visible={filterModalOpen}
+        title="Filter by Verification Status"
+        options={STATUS_OPTIONS}
         selectedValue={statusFilter}
-        onSelect={(val) => setStatusFilter(val as OverviewStatusFilter)}
-        onClose={() => setStatusPickerOpen(false)}
+        onSelect={(val) => setStatusFilter(val as DomainHeadStatusFilter)}
+        onClose={() => setFilterModalOpen(false)}
         accentColor="#7b0323"
       />
 
-      <SelectModal
-        visible={datePickerOpen}
-        title="Filter by Date"
-        options={DATE_FILTER_OPTIONS}
-        selectedValue={dateFilter}
-        onSelect={(val) => setDateFilter(val as DateRangeFilter)}
-        onClose={() => setDatePickerOpen(false)}
-        accentColor="#7b0323"
-      />
-
-      <TaskDetailsModal
-        task={detailTask}
-        onClose={() => setDetailTask(null)}
-        onVerify={(t) => void handleVerifyTask(t)}
-      />
-
-      <VerificationHistoryModal
-        visible={historyModalOpen}
-        verifiedTasks={verifiedHistoryTasks}
-        onClose={() => setHistoryModalOpen(false)}
-      />
-
+      {/* Toast Notification */}
       <ToastBanner toast={toast} onDismiss={dismissToast} accentColor="#7b0323" />
     </View>
   );
